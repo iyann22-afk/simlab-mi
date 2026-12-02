@@ -67,11 +67,11 @@ export function SupabaseConnectionBanner() {
   return (
     <div className="border-b border-amber-500/30 bg-amber-950/50 px-4 py-2 text-xs text-amber-200">
       <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2">
-        <span className="inline-flex items-center gap-2">
+        <span className="flex flex-wrap items-center gap-2">
           <Database className="h-3.5 w-3.5 text-amber-400" />
           <strong>Mode Offline / Belum Terhubung ke Supabase:</strong> Konfigurasikan{' '}
           <code className="rounded bg-amber-900/60 px-1 py-0.5 text-[11px]">VITE_SUPABASE_URL</code> dan{' '}
-          <code className="rounded bg-amber-900/60 px-1 py-0.5 text-[11px]">VITE_SUPABASE_PUBLISHABLE_KEY</code>{' '}
+          <code className="break-all rounded bg-amber-900/60 px-1 py-0.5 text-[11px]">VITE_SUPABASE_PUBLISHABLE_KEY</code>{' '}
           di <code className="rounded bg-amber-900/60 px-1 py-0.5 text-[11px]">.env.local</code> untuk mengaktifkan database &amp; autentikasi.
         </span>
       </div>

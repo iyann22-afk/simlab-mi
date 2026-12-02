@@ -1,8 +1,9 @@
 import { useState, type FormEvent } from 'react';
 import { Navigate } from 'react-router-dom';
-import { AlertCircle, Cpu, Lock, Mail, ShieldAlert } from 'lucide-react';
+import { AlertCircle, Lock, Mail, ShieldAlert } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { getDefaultRouteForRole } from '../../utils/rbac';
+import { AppLogo } from '../../components/common/AppLogo';
 
 export function LoginPage() {
   const { login, user, role, configured } = useAuth();
@@ -32,12 +33,10 @@ export function LoginPage() {
     <div className="mx-auto flex min-h-[calc(100vh-140px)] max-w-md items-center px-4 py-12">
       <div className="surface-panel w-full space-y-6 rounded-3xl p-8">
         <div className="space-y-2 text-center">
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-cyan-400/35 bg-cyan-500/10 text-cyan-300">
-            <Cpu className="h-6 w-6" />
-          </div>
-          <h1 className="font-display text-2xl font-bold text-white">Masuk SIMLAB MI</h1>
+          <AppLogo size="lg" className="mx-auto" />
+          <h1 className="font-display text-2xl font-bold text-white">Masuk SILABSMI</h1>
           <p className="text-xs text-slate-400">
-            Portal terpadu pengelola, teknisi, dosen, dan mahasiswa Laboratorium Software.
+            SILABSMI — Sistem Informasi Laboratorium Software Prodi MI (SW1 &amp; SW2 · Gedung Sakura).
           </p>
         </div>
 

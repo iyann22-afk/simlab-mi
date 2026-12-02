@@ -82,6 +82,15 @@ const MaterialsPage = lazy(() =>
 const ReportsPage = lazy(() =>
   import('./pages/admin/ContentAndReportsPages').then((m) => ({ default: m.ReportsPage }))
 );
+const StudentsPage = lazy(() =>
+  import('./pages/admin/StudentsPage').then((m) => ({ default: m.StudentsPage }))
+);
+const LecturersPage = lazy(() =>
+  import('./pages/admin/LecturersPage').then((m) => ({ default: m.LecturersPage }))
+);
+const LabSchedulePage = lazy(() =>
+  import('./pages/admin/LabSchedulePage').then((m) => ({ default: m.LabSchedulePage }))
+);
 
 function RouteLoader() {
   return (
@@ -186,6 +195,22 @@ export function App() {
                   }
                 />
                 <Route
+                  path="jadwal-sw1"
+                  element={
+                    <ProtectedRoute permission="schedules.view">
+                      <LabSchedulePage labCode="SW1" />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="jadwal-sw2"
+                  element={
+                    <ProtectedRoute permission="schedules.view">
+                      <LabSchedulePage labCode="SW2" />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
                   path="jadwal-ta"
                   element={
                     <ProtectedRoute permission="schedules.view">
@@ -270,6 +295,22 @@ export function App() {
                   element={
                     <ProtectedRoute permission="reports.view">
                       <ReportsPage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="mahasiswa"
+                  element={
+                    <ProtectedRoute permission="directory.view">
+                      <StudentsPage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="dosen"
+                  element={
+                    <ProtectedRoute permission="directory.view">
+                      <LecturersPage />
                     </ProtectedRoute>
                   }
                 />

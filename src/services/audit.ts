@@ -12,7 +12,10 @@ export async function recordAuditLog(params: {
     | 'organization_members'
     | 'maintenance_records'
     | 'profiles'
-    | 'laboratories';
+    | 'laboratories'
+    | 'students'
+    | 'lecturers'
+    | 'technicians';
   entityId?: string | null;
   summary: string;
   metadata?: Record<string, unknown>;

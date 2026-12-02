@@ -37,6 +37,13 @@ export type ScheduleActivityType =
   | 'sidang_ta'
   | 'booking_lainnya';
 
+export type ScheduleWorkflowStatus =
+  | 'draft'
+  | 'menunggu_verifikasi'
+  | 'disetujui'
+  | 'diterbitkan'
+  | 'diarsipkan';
+
 export type ScheduleStatus = 'terjadwal' | 'berlangsung' | 'selesai' | 'dibatalkan';
 
 export type SopStatus =
@@ -49,6 +56,9 @@ export type SopStatus =
 
 export type HelpdeskStatus = 'menunggu' | 'diproses' | 'selesai';
 export type MaintenanceStatus = 'terjadwal' | 'proses' | 'selesai' | 'ditunda';
+export type StudentCohortYear = 2024 | 2025 | 2026;
+export type StudentStatus = 'aktif' | 'nonaktif' | 'lulus';
+export type LecturerStatus = 'aktif' | 'nonaktif';
 
 export interface Laboratory {
   id: string;
@@ -207,6 +217,11 @@ export interface Loan {
   returned_to: string | null;
   rejection_reason: string | null;
   notes: string | null;
+  form_document_path?: string | null;
+  borrower_phone?: string | null;
+  course_name?: string | null;
+  use_lab_room?: boolean;
+  stock_reserved?: boolean;
   created_at: string;
   updated_at: string;
   borrower?: Pick<Profile, 'id' | 'full_name' | 'email' | 'nip_nim' | 'role'>;
@@ -229,6 +244,10 @@ export interface RoomBooking {
   reviewed_at: string | null;
   review_note: string | null;
   notes: string | null;
+  group_leader?: string | null;
+  group_members?: string | null;
+  supervisor_name?: string | null;
+  examiner_names?: string | null;
   created_at: string;
   updated_at: string;
   requester?: Pick<Profile, 'id' | 'full_name' | 'email' | 'role'>;
@@ -245,12 +264,33 @@ export interface ScheduleItem {
   lecturer_name: string | null;
   student_name: string | null;
   examiners: string | null;
-  schedule_date: string;
+  schedule_date: string | null;
   start_time: string;
   end_time: string;
   location_detail: string | null;
   status: ScheduleStatus;
   notes: string | null;
+  academic_year?: string | null;
+  academic_semester?: string | null;
+  semester_number?: number | null;
+  cohort_year?: number | null;
+  participant_classes?: string[];
+  day_of_week?: number | null;
+  day_name?: string | null;
+  session_format?: 'T' | 'P' | 'T+P' | null;
+  team_lecturer_codes?: string[];
+  assigned_lecturer_codes?: string[];
+  team_lecturer_names?: string | null;
+  assigned_lecturer_names?: string | null;
+  is_combined?: boolean;
+  is_fixed?: boolean;
+  workflow_status?: ScheduleWorkflowStatus;
+  effective_start_date?: string | null;
+  effective_end_date?: string | null;
+  needs_verification?: boolean;
+  verification_note?: string | null;
+  source_reference?: string | null;
+  source_slot_key?: string | null;
   created_by: string | null;
   created_at: string;
   updated_at: string;
@@ -422,4 +462,60 @@ export interface AuditLog {
   metadata: Record<string, unknown> | null;
   created_at: string;
   actor?: Pick<Profile, 'id' | 'full_name' | 'email' | 'role'>;
+}
+
+export interface StudentDirectory {
+  id: string;
+  nim: string;
+  full_name: string;
+  cohort_year: number;
+  class_name: string | null;
+  study_program: string;
+  status: StudentStatus;
+  user_id: string | null;
+  created_by: string | null;
+  updated_by: string | null;
+  created_at: string;
+  updated_at: string;
+  user?: Pick<Profile, 'id' | 'full_name' | 'email' | 'role' | 'is_active'> | null;
+}
+
+export interface LecturerDirectory {
+  id: string;
+  nidn: string | null;
+  nip: string | null;
+  lecturer_code?: string | null;
+  full_name: string;
+  academic_title?: string | null;
+  education?: string | null;
+  position_title: string | null;
+  scientific_field?: string | null;
+  institutional_email: string | null;
+  lecturer_category?: 'tetap_prodi' | 'pengampu_jadwal';
+  status: LecturerStatus;
+  needs_verification?: boolean;
+  verification_note?: string | null;
+  user_id: string | null;
+  created_by: string | null;
+  updated_by: string | null;
+  created_at: string;
+  updated_at: string;
+  user?: Pick<Profile, 'id' | 'full_name' | 'email' | 'role' | 'is_active'> | null;
+}
+
+export interface TechnicianDirectory {
+  id: string;
+  full_name: string;
+  academic_title: string | null;
+  nip: string | null;
+  personnel_type: string;
+  position_title: string;
+  building: string;
+  room_scopes: string[];
+  user_id: string | null;
+  is_active: boolean;
+  notes: string | null;
+  created_at: string;
+  updated_at: string;
+  user?: Pick<Profile, 'id' | 'full_name' | 'email' | 'role' | 'is_active'> | null;
 }

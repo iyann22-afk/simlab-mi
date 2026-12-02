@@ -1,4 +1,4 @@
-# Panduan Pengguna — SIMLAB MI
+# Panduan Pengguna — SILABSMI (Sistem Informasi Laboratorium Software Prodi MI)
 
 ## Role & Hak Akses
 - **Super Admin**: Mengelola akun pengguna, menetapkan role, pengaturan master lab, dan audit log.

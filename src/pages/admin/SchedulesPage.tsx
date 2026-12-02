@@ -140,7 +140,7 @@ export function SchedulesPage({ mode = 'praktikum' }: { mode?: 'praktikum' | 'ta
       lecturer_name: item.lecturer_name ?? '',
       student_name: item.student_name ?? '',
       examiners: item.examiners ?? '',
-      schedule_date: item.schedule_date,
+      schedule_date: item.schedule_date ?? new Date().toISOString().slice(0, 10),
       start_time: item.start_time.slice(0, 5),
       end_time: item.end_time.slice(0, 5),
       notes: item.notes ?? '',
@@ -294,7 +294,9 @@ export function SchedulesPage({ mode = 'praktikum' }: { mode?: 'praktikum' | 'ta
               </div>
               <div className="flex items-center gap-3">
                 <div className="text-right">
-                  <p className="font-mono font-semibold text-white">{formatDateId(item.schedule_date)}</p>
+                  <p className="font-mono font-semibold text-white">
+                    {item.schedule_date ? formatDateId(item.schedule_date) : item.day_name || '—'}
+                  </p>
                   <p className="text-cyan-300">{formatTimeRange(item.start_time, item.end_time)}</p>
                 </div>
                 {canWrite && item.status !== 'dibatalkan' ? (

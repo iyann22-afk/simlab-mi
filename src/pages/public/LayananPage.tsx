@@ -44,7 +44,7 @@ export function LayananPage() {
             Layanan Laboratorium
           </span>
           <h1 className="mt-1 font-display text-3xl font-bold text-white sm:text-4xl">
-            Pusat Layanan Pengguna SIMLAB MI
+            Pusat Layanan Pengguna SILABSMI
           </h1>
           <p className="mt-2 max-w-2xl text-sm text-slate-400">
             Layanan operasional terautentikasi untuk menjaga akuntabilitas stok aset, jadwal ruangan,

@@ -17,9 +17,12 @@ import {
   Users,
   Wrench,
 } from 'lucide-react';
-import labHeroImg from '../../assets/lab-hero.jpg';
+import gedungSakuraImg from '../../assets/gedung-sakura.jpg';
+import labSoftware1Img from '../../assets/lab-software-1.jpg';
+import labSoftware2Img from '../../assets/lab-software-2.jpg';
 import labHardwareImg from '../../assets/lab-hardware-iot.jpg';
 import labNetworkImg from '../../assets/lab-network-rack.jpg';
+import { GEDUNG_SAKURA_MAPS_URL, normalizeBuildingName } from '../../data/officialContacts';
 import {
   fetchPublicAnnouncements,
   fetchPublicGalleries,
@@ -36,7 +39,7 @@ import type {
   OrganizationMember,
   ScheduleItem,
 } from '../../types/database';
-import { ACTIVITY_TYPE_LABELS, formatDateId, formatTimeRange } from '../../utils/format';
+import { ACTIVITY_TYPE_LABELS, formatDateId, formatSupabaseError, formatTimeRange } from '../../utils/format';
 import { EmptyState, ErrorState, LoadingState } from '../../components/common/StateViews';
 
 function RevealSection({
@@ -97,7 +100,7 @@ export function HomePage() {
     setLoading(true);
     setError(null);
     try {
-      const [labList, summaryList, orgList, schedList, annList, galList] = await Promise.all([
+      const results = await Promise.allSettled([
         fetchPublicLaboratories(),
         fetchPublicLabSummary(),
         fetchPublicOrganization(),
@@ -105,14 +108,32 @@ export function HomePage() {
         fetchPublicAnnouncements(4),
         fetchPublicGalleries(6),
       ]);
-      setLabs(labList);
-      setSummary(summaryList);
-      setOrgMembers(orgList);
-      setSchedules(schedList);
-      setAnnouncements(annList);
-      setGalleries(galList);
+      const [labRes, summaryRes, orgRes, schedRes, annRes, galRes] = results;
+      const errors: string[] = [];
+
+      if (labRes.status === 'fulfilled') setLabs(labRes.value);
+      else errors.push(formatSupabaseError(labRes.reason, 'Gagal memuat laboratorium'));
+
+      if (summaryRes.status === 'fulfilled') setSummary(summaryRes.value);
+      else errors.push(formatSupabaseError(summaryRes.reason, 'Gagal memuat ringkasan laboratorium'));
+
+      if (orgRes.status === 'fulfilled') setOrgMembers(orgRes.value);
+      else errors.push(formatSupabaseError(orgRes.reason, 'Gagal memuat struktur organisasi'));
+
+      if (schedRes.status === 'fulfilled') setSchedules(schedRes.value);
+      else errors.push(formatSupabaseError(schedRes.reason, 'Gagal memuat jadwal'));
+
+      if (annRes.status === 'fulfilled') setAnnouncements(annRes.value);
+      else errors.push(formatSupabaseError(annRes.reason, 'Gagal memuat pengumuman'));
+
+      if (galRes.status === 'fulfilled') setGalleries(galRes.value);
+      else errors.push(formatSupabaseError(galRes.reason, 'Gagal memuat galeri'));
+
+      if (errors.length > 0) {
+        setError(errors.join(' | '));
+      }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal memuat data landing page');
+      setError(formatSupabaseError(err, 'Gagal memuat data landing page'));
     } finally {
       setLoading(false);
     }
@@ -154,23 +175,18 @@ export function HomePage() {
         <div className="relative mx-auto grid max-w-7xl items-center gap-12 px-4 sm:px-6 lg:grid-cols-12 lg:px-8">
           {/* Layer 3 (Foreground text) */}
           <motion.div style={{ y: heroTextY }} className="space-y-6 lg:col-span-6">
-            <div className="inline-flex items-center gap-2 rounded-full border border-cyan-400/30 bg-cyan-500/10 px-3.5 py-1.5 text-xs font-medium text-cyan-200">
-              <MapPin className="h-3.5 w-3.5 text-cyan-400" />
-              Gedung Seroja, Lantai 2 · Manajemen Informatika Polinela
-            </div>
-
-            <h1 className="font-display text-4xl font-bold tracking-tight text-white sm:text-5xl lg:text-6xl">
-              Immersive Software{' '}
+            <h1 className="font-display text-3xl font-bold leading-tight tracking-tight text-white sm:text-4xl lg:text-5xl">
+              Sistem Informasi Laboratorium Software{' '}
               <span className="bg-gradient-to-r from-cyan-300 via-teal-300 to-sky-400 bg-clip-text text-transparent">
-                Laboratory Ecosystem
+                Prodi MI (SILABSMI)
               </span>
             </h1>
 
             <p className="max-w-xl text-base leading-relaxed text-slate-300 sm:text-lg">
-              <strong>SIMLAB MI</strong> adalah pusat kendali digital untuk operasional, inventaris aset,
-              workstation, peminjaman perangkat, penjadwalan praktikum &amp; Tugas Akhir, serta tata
-              kelola SOP pada <strong>Laboratorium Software 1</strong> dan{' '}
-              <strong>Laboratorium Software 2</strong>.
+              <strong>SILABSMI</strong> — Sistem Informasi Laboratorium Software Prodi MI adalah
+              pusat kendali digital untuk operasional, inventaris aset, workstation, peminjaman
+              perangkat, penjadwalan praktikum &amp; Tugas Akhir, serta tata kelola SOP pada{' '}
+              <strong>Laboratorium Software 1</strong> dan <strong>Laboratorium Software 2</strong>.
             </p>
 
             <div className="flex flex-wrap items-center gap-3 pt-1">
@@ -189,44 +205,30 @@ export function HomePage() {
                 Baca SOP Resmi
               </Link>
             </div>
-
-            <div className="grid grid-cols-3 gap-3 pt-4 text-xs text-slate-400">
-              <div className="rounded-xl border border-slate-800/90 bg-slate-900/60 p-3">
-                <span className="block font-mono text-[11px] text-cyan-300">RUANG LAB</span>
-                <span className="mt-1 block font-display text-base font-semibold text-white">
-                  Software 1 &amp; 2
-                </span>
-              </div>
-              <div className="rounded-xl border border-slate-800/90 bg-slate-900/60 p-3">
-                <span className="block font-mono text-[11px] text-teal-300">LAYANAN TEKNISI</span>
-                <span className="mt-1 block font-display text-base font-semibold text-white">
-                  1 Pusat Terpadu
-                </span>
-              </div>
-              <div className="rounded-xl border border-slate-800/90 bg-slate-900/60 p-3">
-                <span className="block font-mono text-[11px] text-sky-300">TATA KELOLA</span>
-                <span className="mt-1 block font-display text-base font-semibold text-white">
-                  RBAC + Audit Log
-                </span>
-              </div>
-            </div>
           </motion.div>
 
           {/* Layer 4 (Fastest Foreground Visual Depth Card) */}
           <motion.div style={{ y: heroCardY }} className="relative lg:col-span-6">
             <div className="relative overflow-hidden rounded-3xl border border-cyan-400/25 bg-[#0a1222] shadow-2xl shadow-cyan-950/50">
               <img
-                src={labHeroImg}
-                alt="Interior Laboratorium Software SIMLAB MI Gedung Seroja Lantai 2"
-                className="h-[340px] w-full object-cover sm:h-[420px]"
+                src={gedungSakuraImg}
+                alt="Gedung Sakura Program Studi Manajemen Informatika Politeknik Negeri Lampung"
+                className="h-[340px] w-full object-cover object-center sm:h-[420px]"
               />
               <div className="absolute inset-0 bg-gradient-to-t from-[#050a14] via-[#050a14]/25 to-transparent" />
               <div className="absolute inset-x-0 bottom-0 p-6">
                 <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 bg-[#050a14]/80 p-4 backdrop-blur-md">
                   <div>
-                    <p className="font-mono text-[11px] uppercase tracking-wider text-cyan-300">
-                      Gedung Seroja · Lantai 2
-                    </p>
+                    <a
+                      href={GEDUNG_SAKURA_MAPS_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      title="Buka lokasi Gedung Sakura di Google Maps"
+                      className="inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-wider text-cyan-300 transition hover:text-cyan-200 hover:underline"
+                    >
+                      <MapPin className="h-3.5 w-3.5 shrink-0" />
+                      Gedung Sakura · Lantai 2
+                    </a>
                     <p className="font-display text-sm font-semibold text-white">
                       Laboratorium Software 1 &amp; Software 2
                     </p>
@@ -247,6 +249,11 @@ export function HomePage() {
 
       {/* 3. PROFIL LABORATORIUM SOFTWARE */}
       <RevealSection id="profil" className="mx-auto max-w-7xl px-4 py-20 sm:px-6 lg:px-8">
+        {!loading && error ? (
+          <div className="mb-8">
+            <ErrorState message={error} onRetry={loadData} />
+          </div>
+        ) : null}
         <div className="grid gap-10 lg:grid-cols-12 lg:items-center">
           <div className="space-y-4 lg:col-span-5">
             <span className="font-mono text-xs uppercase tracking-widest text-cyan-400">
@@ -256,9 +263,19 @@ export function HomePage() {
               Pusat Praktikum Rekayasa Perangkat Lunak, Jaringan, dan IoT
             </h2>
             <p className="text-sm leading-relaxed text-slate-300 sm:text-base">
-              Berlokasi di <strong>Gedung Seroja Lantai 2</strong>, Laboratorium Software Program Studi
-              Manajemen Informatika Politeknik Negeri Lampung mendukung pembelajaran terapan,
-              penelitian mahasiswa, seminar &amp; sidang Tugas Akhir, serta pengelolaan aset berbasis data aktual.
+              Berlokasi di{' '}
+              <a
+                href={GEDUNG_SAKURA_MAPS_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                title="Buka lokasi Gedung Sakura di Google Maps"
+                className="font-semibold text-cyan-300 underline decoration-cyan-400/40 underline-offset-4 transition hover:text-cyan-200"
+              >
+                Gedung Sakura Lantai 2
+              </a>
+              , Laboratorium Software Program Studi Manajemen Informatika Politeknik Negeri Lampung
+              mendukung pembelajaran terapan, penelitian mahasiswa, seminar &amp; sidang Tugas Akhir,
+              serta pengelolaan aset berbasis data aktual.
             </p>
             <Link
               to="/profil"
@@ -375,8 +392,17 @@ export function HomePage() {
             Laboratorium Software 1 &amp; Laboratorium Software 2
           </h2>
           <p className="mt-2 max-w-2xl text-sm text-slate-400">
-            Keduanya berlokasi di Gedung Seroja Lantai 2 dengan pemisahan inventaris, workstation,
-            jadwal, dan riwayat maintenance per ruangan.
+            Keduanya berlokasi di{' '}
+            <a
+              href={GEDUNG_SAKURA_MAPS_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              title="Buka lokasi Gedung Sakura di Google Maps"
+              className="font-medium text-cyan-300 underline decoration-cyan-400/40 underline-offset-4 transition hover:text-cyan-200"
+            >
+              Gedung Sakura Lantai 2
+            </a>{' '}
+            dengan pemisahan inventaris, workstation, jadwal, dan riwayat maintenance per ruangan.
           </p>
         </div>
 
@@ -385,28 +411,43 @@ export function HomePage() {
             const lab = labs.find((item) => item.code === code);
             const sum = summary.find((item) => item.code === code);
             const title = lab?.name ?? (code === 'SW1' ? 'Laboratorium Software 1' : 'Laboratorium Software 2');
+            const roomImg = code === 'SW1' ? labSoftware1Img : labSoftware2Img;
             return (
               <div
                 key={code}
-                className="surface-panel flex flex-col justify-between rounded-3xl p-7 transition hover:border-cyan-400/40"
+                className="surface-panel flex flex-col justify-between overflow-hidden rounded-3xl transition hover:border-cyan-400/40"
               >
                 <div>
-                  <div className="flex items-center justify-between">
-                    <span className="rounded-lg border border-cyan-400/35 bg-cyan-500/10 px-2.5 py-1 font-mono text-xs font-semibold text-cyan-300">
-                      {code}
-                    </span>
-                    <span className="text-xs text-slate-400">
-                      {lab?.building ?? 'Gedung Seroja'} · {lab?.floor ?? 'Lantai 2'}
-                    </span>
+                  <img
+                    src={roomImg}
+                    alt={`Ruang ${title}`}
+                    className="h-52 w-full object-cover"
+                  />
+                  <div className="p-7 pb-0">
+                    <div className="flex items-center justify-between">
+                      <span className="rounded-lg border border-cyan-400/35 bg-cyan-500/10 px-2.5 py-1 font-mono text-xs font-semibold text-cyan-300">
+                        {code}
+                      </span>
+                      <a
+                        href={GEDUNG_SAKURA_MAPS_URL}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title="Buka lokasi Gedung Sakura di Google Maps"
+                        className="inline-flex items-center gap-1 text-xs text-slate-400 transition hover:text-cyan-300 hover:underline"
+                      >
+                        <MapPin className="h-3.5 w-3.5 text-cyan-400" />
+                        {normalizeBuildingName(lab?.building)} · {lab?.floor ?? 'Lantai 2'}
+                      </a>
+                    </div>
+                    <h3 className="mt-4 font-display text-2xl font-bold text-white">{title}</h3>
+                    <p className="mt-2 text-sm leading-relaxed text-slate-300">
+                      {lab?.description ??
+                        'Deskripsi, kapasitas kursi, dan jumlah unit komputer aktual dikelola pengelola melalui dashboard SILABSMI.'}
+                    </p>
                   </div>
-                  <h3 className="mt-4 font-display text-2xl font-bold text-white">{title}</h3>
-                  <p className="mt-2 text-sm leading-relaxed text-slate-300">
-                    {lab?.description ??
-                      'Deskripsi, kapasitas kursi, dan jumlah unit komputer aktual dikelola pengelola melalui dashboard SIMLAB MI.'}
-                  </p>
                 </div>
 
-                <div className="mt-6 grid grid-cols-3 gap-3 border-t border-slate-800 pt-5 text-xs">
+                <div className="mx-7 mt-6 mb-7 grid grid-cols-3 gap-3 border-t border-slate-800 pt-5 text-xs">
                   <div>
                     <span className="block text-slate-400">Kapasitas</span>
                     <span className="mt-0.5 block font-mono text-sm font-semibold text-white">
@@ -650,7 +691,7 @@ export function HomePage() {
           <span className="font-mono text-xs uppercase tracking-widest text-cyan-400">
             08 / Layanan &amp; Dokumentasi
           </span>
-          <h2 className="mt-1 font-display text-3xl font-bold text-white">Layanan Terpadu SIMLAB MI</h2>
+          <h2 className="mt-1 font-display text-3xl font-bold text-white">Layanan Terpadu SILABSMI</h2>
         </div>
 
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">

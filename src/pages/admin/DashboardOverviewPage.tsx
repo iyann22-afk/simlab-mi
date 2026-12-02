@@ -158,7 +158,7 @@ export function DashboardOverviewPage() {
     return (
       <EmptyState
         title="Database Belum Tersambung"
-        description="Konfigurasikan Supabase pada .env.local untuk menampilkan statistik operasional aktual SIMLAB MI."
+        description="Konfigurasikan Supabase pada .env.local untuk menampilkan statistik operasional aktual SILABSMI."
       />
     );
   }
@@ -188,7 +188,7 @@ export function DashboardOverviewPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="font-display text-2xl font-bold text-white">Dashboard Operasional SIMLAB MI</h1>
+        <h1 className="font-display text-2xl font-bold text-white">Dashboard Operasional SILABSMI</h1>
         <p className="text-xs text-slate-400">
           Statistik aktual dari database ({selectedLab === 'ALL' ? 'Semua Laboratorium' : selectedLab}).
         </p>

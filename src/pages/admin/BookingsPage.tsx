@@ -36,6 +36,10 @@ export function BookingsPage() {
     start_time: '13:00',
     end_time: '15:00',
     participant_count: 10,
+    group_leader: '',
+    group_members: '',
+    supervisor_name: '',
+    examiner_names: '',
     notes: '',
   });
 
@@ -104,6 +108,10 @@ export function BookingsPage() {
       start_time: '13:00',
       end_time: '15:00',
       participant_count: 10,
+      group_leader: '',
+      group_members: '',
+      supervisor_name: '',
+      examiner_names: '',
       notes: '',
     });
     setFormError(null);
@@ -147,6 +155,10 @@ export function BookingsPage() {
         start_time: form.start_time,
         end_time: form.end_time,
         participant_count: Number(form.participant_count),
+        group_leader: form.group_leader.trim() || null,
+        group_members: form.group_members.trim() || null,
+        supervisor_name: form.supervisor_name.trim() || null,
+        examiner_names: form.examiner_names.trim() || null,
         notes: form.notes.trim() || null,
         status: 'menunggu',
       });
@@ -209,61 +221,89 @@ export function BookingsPage() {
         <LoadingState />
       ) : error ? (
         <ErrorState message={error} onRetry={load} />
-      ) : bookings.length === 0 ? (
-        <EmptyState
-          title="Belum Ada Pengajuan Booking"
-          description="Dosen dapat mengajukan penggunaan ruang di luar jadwal praktikum reguler."
-        />
       ) : (
-        <div className="space-y-3">
-          {bookings.map((b) => (
-            <div key={b.id} className="surface-admin flex flex-wrap items-center justify-between gap-4 rounded-2xl p-5 text-xs">
-              <div className="space-y-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-mono font-semibold text-cyan-300">{b.booking_code}</span>
-                  <span className="rounded bg-slate-800 px-2 py-0.5 font-mono text-slate-200">
-                    {b.laboratory?.code}
-                  </span>
-                  <span className={`rounded-full border px-2 py-0.5 ${getStatusBadgeClass(b.status)}`}>
-                    {BOOKING_STATUS_LABELS[b.status]}
-                  </span>
-                </div>
-                <p className="font-display text-sm font-bold text-white">{b.purpose}</p>
-                <p className="text-slate-400">
-                  Pemohon: {b.requester?.full_name ?? '—'} · {formatDateId(b.booking_date)} ·{' '}
-                  {formatTimeRange(b.start_time, b.end_time)} · {b.participant_count} peserta
-                </p>
-                {b.review_note ? <p className="text-amber-300">Catatan: {b.review_note}</p> : null}
-              </div>
+        <>
+          <div className="surface-admin rounded-2xl p-4 text-xs">
+            <p className="font-display text-xs font-bold uppercase tracking-wider text-cyan-300">
+              Tata Cara Peminjaman Laboratorium Software (SW1 &amp; SW2)
+            </p>
+            <ol className="mt-2 grid gap-1.5 text-slate-300 sm:grid-cols-2 lg:grid-cols-5">
+              <li>1. Periksa slot ruang SW1 / SW2 yang masih kosong.</li>
+              <li>2. Buat pengajuan reservasi slot dengan data kegiatan lengkap.</li>
+              <li>3. Pastikan Kepala Lab dan dosen terkait menyetujui jadwalnya.</li>
+              <li>4. Lengkapi data kelompok, pembimbing, atau penguji bila seminar/TA.</li>
+              <li>5. Gunakan laboratorium secara tertib dan tepat waktu sesuai SOP.</li>
+            </ol>
+          </div>
 
-              {canReview && b.status === 'menunggu' ? (
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setReviewAction({ booking: b, nextStatus: 'disetujui' })}
-                    className="inline-flex items-center gap-1 rounded-lg bg-emerald-500/20 px-3 py-1.5 font-semibold text-emerald-300"
-                  >
-                    <Check className="h-3.5 w-3.5" /> Setujui
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setReviewAction({ booking: b, nextStatus: 'revisi' })}
-                    className="inline-flex items-center gap-1 rounded-lg bg-amber-500/20 px-3 py-1.5 font-semibold text-amber-300"
-                  >
-                    <MessageSquareWarning className="h-3.5 w-3.5" /> Minta Revisi
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setReviewAction({ booking: b, nextStatus: 'ditolak' })}
-                    className="inline-flex items-center gap-1 rounded-lg bg-rose-500/20 px-3 py-1.5 font-semibold text-rose-300"
-                  >
-                    <X className="h-3.5 w-3.5" /> Tolak
-                  </button>
+          {bookings.length === 0 ? (
+            <EmptyState
+              title="Belum Ada Pengajuan Booking"
+              description="Dosen dapat mengajukan penggunaan ruang di luar jadwal praktikum reguler."
+            />
+          ) : (
+            <div className="space-y-3">
+              {bookings.map((b) => (
+                <div key={b.id} className="surface-admin flex flex-wrap items-center justify-between gap-4 rounded-2xl p-5 text-xs">
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-mono font-semibold text-cyan-300">{b.booking_code}</span>
+                      <span className="rounded bg-slate-800 px-2 py-0.5 font-mono text-slate-200">
+                        {b.laboratory?.code}
+                      </span>
+                      <span className={`rounded-full border px-2 py-0.5 ${getStatusBadgeClass(b.status)}`}>
+                        {BOOKING_STATUS_LABELS[b.status]}
+                      </span>
+                    </div>
+                    <p className="font-display text-sm font-bold text-white">{b.purpose}</p>
+                    <p className="text-slate-400">
+                      Pemohon: {b.requester?.full_name ?? '—'} · {formatDateId(b.booking_date)} ·{' '}
+                      {formatTimeRange(b.start_time, b.end_time)} · {b.participant_count} peserta
+                    </p>
+                    {b.group_leader || b.supervisor_name || b.examiner_names ? (
+                      <p className="text-[11px] text-slate-300">
+                        {[
+                          b.group_leader ? `Ketua: ${b.group_leader}` : '',
+                          b.supervisor_name ? `Pembimbing: ${b.supervisor_name}` : '',
+                          b.examiner_names ? `Penguji: ${b.examiner_names}` : '',
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </p>
+                    ) : null}
+                    {b.review_note ? <p className="text-amber-300">Catatan: {b.review_note}</p> : null}
+                  </div>
+
+                  {canReview && b.status === 'menunggu' ? (
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setReviewAction({ booking: b, nextStatus: 'disetujui' })}
+                        className="inline-flex items-center gap-1 rounded-lg bg-emerald-500/20 px-3 py-1.5 font-semibold text-emerald-300"
+                      >
+                        <Check className="h-3.5 w-3.5" /> Setujui
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setReviewAction({ booking: b, nextStatus: 'revisi' })}
+                        className="inline-flex items-center gap-1 rounded-lg bg-amber-500/20 px-3 py-1.5 font-semibold text-amber-300"
+                      >
+                        <MessageSquareWarning className="h-3.5 w-3.5" /> Minta Revisi
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setReviewAction({ booking: b, nextStatus: 'ditolak' })}
+                        className="inline-flex items-center gap-1 rounded-lg bg-rose-500/20 px-3 py-1.5 font-semibold text-rose-300"
+                      >
+                        <X className="h-3.5 w-3.5" /> Tolak
+                      </button>
+                    </div>
+                  ) : null}
                 </div>
-              ) : null}
+              ))}
             </div>
-          ))}
-        </div>
+          )}
+        </>
       )}
 
       <ModalDialog open={modalOpen} title="Ajukan Booking Ruangan" onClose={() => setModalOpen(false)}>
@@ -342,6 +382,44 @@ export function BookingsPage() {
               required
               value={form.participant_count}
               onChange={(e) => setForm({ ...form, participant_count: Number(e.target.value) })}
+              className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white"
+            />
+          </label>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="space-y-1">
+              <span>Ketua Kelompok (Opsional)</span>
+              <input
+                value={form.group_leader}
+                onChange={(e) => setForm({ ...form, group_leader: e.target.value })}
+                className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white"
+              />
+            </label>
+            <label className="space-y-1">
+              <span>Dosen Pembimbing (Opsional)</span>
+              <input
+                value={form.supervisor_name}
+                onChange={(e) => setForm({ ...form, supervisor_name: e.target.value })}
+                className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white"
+              />
+            </label>
+          </div>
+
+          <label className="block space-y-1">
+            <span>Anggota Kelompok (Opsional)</span>
+            <textarea
+              rows={2}
+              value={form.group_members}
+              onChange={(e) => setForm({ ...form, group_members: e.target.value })}
+              className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white"
+            />
+          </label>
+
+          <label className="block space-y-1">
+            <span>Dosen Penguji (Opsional)</span>
+            <input
+              value={form.examiner_names}
+              onChange={(e) => setForm({ ...form, examiner_names: e.target.value })}
               className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white"
             />
           </label>

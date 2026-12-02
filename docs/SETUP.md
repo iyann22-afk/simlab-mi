@@ -1,4 +1,4 @@
-# Panduan Setup Lokal — SIMLAB MI
+# Panduan Setup Lokal — SILABSMI (Sistem Informasi Laboratorium Software Prodi MI)
 
 ## Prasyarat
 - Node.js >= 20

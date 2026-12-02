@@ -47,9 +47,10 @@ export function JadwalPage() {
   const groupedByDate = useMemo(() => {
     const map = new Map<string, ScheduleItem[]>();
     for (const item of filtered) {
-      const list = map.get(item.schedule_date) ?? [];
+      const key = item.schedule_date || item.day_name || 'Terjadwal';
+      const list = map.get(key) ?? [];
       list.push(item);
-      map.set(item.schedule_date, list);
+      map.set(key, list);
     }
     return Array.from(map.entries());
   }, [filtered]);
@@ -173,7 +174,9 @@ export function JadwalPage() {
                 </p>
               </div>
               <div className="text-right text-xs">
-                <p className="font-mono font-semibold text-white">{formatDateId(item.schedule_date)}</p>
+                <p className="font-mono font-semibold text-white">
+                  {item.schedule_date ? formatDateId(item.schedule_date) : item.day_name || '—'}
+                </p>
                 <p className="text-cyan-300">{formatTimeRange(item.start_time, item.end_time)}</p>
               </div>
             </div>
@@ -184,7 +187,7 @@ export function JadwalPage() {
           {groupedByDate.map(([dateKey, dayItems]) => (
             <div key={dateKey} className="surface-panel space-y-3 rounded-2xl p-5">
               <div className="border-b border-slate-800 pb-2 font-mono text-xs font-semibold text-cyan-300">
-                {formatDateId(dateKey)}
+                {/^\d{4}-\d{2}-\d{2}/.test(dateKey) ? formatDateId(dateKey) : dateKey}
               </div>
               {dayItems.map((item) => (
                 <div key={item.id} className="rounded-xl border border-slate-800/80 bg-slate-900/60 p-3 text-xs">

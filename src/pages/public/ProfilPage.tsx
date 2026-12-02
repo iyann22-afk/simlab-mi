@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Building2, Clock, Compass, MapPin, Target } from 'lucide-react';
+import labSoftware1Img from '../../assets/lab-software-1.jpg';
+import labSoftware2Img from '../../assets/lab-software-2.jpg';
+import { GEDUNG_SAKURA_MAPS_URL, normalizeBuildingName } from '../../data/officialContacts';
 import { fetchPublicLaboratories, fetchPublicRules } from '../../services/publicData';
 import type { Laboratory, LaboratoryRule } from '../../types/database';
 import { EmptyState, ErrorState, LoadingState } from '../../components/common/StateViews';
@@ -40,9 +43,18 @@ export function ProfilPage() {
         <h1 className="font-display text-3xl font-bold text-white sm:text-4xl">
           Laboratorium Software — Manajemen Informatika Polinela
         </h1>
-        <p className="inline-flex items-center gap-2 text-sm text-slate-300">
-          <MapPin className="h-4 w-4 text-cyan-400" />
-          Gedung Seroja, Lantai 2 · Laboratorium Software 1 &amp; Laboratorium Software 2
+        <p className="inline-flex flex-wrap items-center gap-2 text-sm text-slate-300">
+          <a
+            href={GEDUNG_SAKURA_MAPS_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            title="Buka lokasi Gedung Sakura di Google Maps"
+            className="inline-flex items-center gap-2 text-cyan-300 transition hover:text-cyan-200 hover:underline"
+          >
+            <MapPin className="h-4 w-4 text-cyan-400" />
+            Gedung Sakura, Lantai 2
+          </a>
+          <span>· Laboratorium Software 1 &amp; Laboratorium Software 2</span>
         </p>
       </div>
 
@@ -58,16 +70,28 @@ export function ProfilPage() {
       ) : (
         <div className="grid gap-6 lg:grid-cols-2">
           {labs.map((lab) => (
-            <div key={lab.id} className="surface-panel space-y-5 rounded-3xl p-7">
-              <div className="flex items-center justify-between">
-                <span className="rounded-lg border border-cyan-400/30 bg-cyan-500/10 px-2.5 py-1 font-mono text-xs font-semibold text-cyan-300">
-                  {lab.code}
-                </span>
-                <span className="inline-flex items-center gap-1.5 text-xs text-slate-400">
-                  <Building2 className="h-3.5 w-3.5" />
-                  {lab.building}, {lab.floor}
-                </span>
-              </div>
+            <div key={lab.id} className="surface-panel overflow-hidden rounded-3xl">
+              <img
+                src={lab.code === 'SW1' ? labSoftware1Img : labSoftware2Img}
+                alt={`Ruang ${lab.name}`}
+                className="h-52 w-full object-cover"
+              />
+              <div className="space-y-5 p-7">
+                <div className="flex items-center justify-between">
+                  <span className="rounded-lg border border-cyan-400/30 bg-cyan-500/10 px-2.5 py-1 font-mono text-xs font-semibold text-cyan-300">
+                    {lab.code}
+                  </span>
+                  <a
+                    href={GEDUNG_SAKURA_MAPS_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    title="Buka lokasi Gedung Sakura di Google Maps"
+                    className="inline-flex items-center gap-1.5 text-xs text-slate-400 transition hover:text-cyan-300 hover:underline"
+                  >
+                    <Building2 className="h-3.5 w-3.5" />
+                    {normalizeBuildingName(lab.building)}, {lab.floor}
+                  </a>
+                </div>
 
               <div>
                 <h2 className="font-display text-2xl font-bold text-white">{lab.name}</h2>
@@ -130,6 +154,7 @@ export function ProfilPage() {
                     Jam Operasional: {lab.operating_hours || 'Belum ditentukan'}
                   </span>
                 </div>
+              </div>
               </div>
             </div>
           ))}

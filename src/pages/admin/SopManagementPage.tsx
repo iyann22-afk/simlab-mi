@@ -101,7 +101,7 @@ export function SopManagementPage() {
       category_id: categories[0]?.id ?? '',
       laboratory_id: '',
       purpose: '',
-      scope: 'Laboratorium Software 1 dan Software 2 (Gedung Seroja Lantai 2)',
+      scope: 'Laboratorium Software 1 dan Software 2 (Gedung Sakura Lantai 2)',
       policy_reference: '',
       person_in_charge: '',
       related_equipment: '',
@@ -384,7 +384,7 @@ export function SopManagementPage() {
               required
               value={form.doc_code}
               onChange={(e) => setForm({ ...form, doc_code: e.target.value })}
-              placeholder="DRAFT-SOP-01"
+              placeholder="SOP-LAB-01"
               className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white"
             />
           </label>

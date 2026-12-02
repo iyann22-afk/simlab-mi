@@ -37,7 +37,10 @@ export type Permission =
   | 'materials.write'
   | 'announcements.write'
   | 'organization.write'
-  | 'reports.view';
+  | 'reports.view'
+  | 'directory.view'
+  | 'directory.write'
+  | 'directory.import';
 
 const ALL_STAFF_ROLES: AppRole[] = [
   'super_admin',
@@ -100,6 +103,9 @@ const PERMISSION_MAP: Record<Permission, AppRole[]> = {
   'announcements.write': ['super_admin', 'admin_lab'],
   'organization.write': ['super_admin', 'admin_lab'],
   'reports.view': ALL_STAFF_ROLES,
+  'directory.view': ['super_admin', 'admin_lab'],
+  'directory.write': ['super_admin', 'admin_lab'],
+  'directory.import': ['super_admin', 'admin_lab'],
 };
 
 export function hasPermission(role: AppRole | null | undefined, permission: Permission): boolean {

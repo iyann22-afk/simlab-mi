@@ -34,7 +34,7 @@ export function ProtectedRoute({
           <h1 className="font-display text-lg font-bold text-white">Akun Tidak Aktif / Belum Terdaftar</h1>
           <p className="text-xs text-slate-400">
             Profil akun Anda tidak aktif atau belum tersedia di tabel <code className="text-cyan-300">profiles</code>.
-            Hubungi Super Admin SIMLAB MI.
+            Hubungi Super Admin SILABSMI.
           </p>
         </div>
       </div>

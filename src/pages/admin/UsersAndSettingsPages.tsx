@@ -4,10 +4,19 @@ import { useAuth } from '../../contexts/AuthContext';
 import { useLabFilter } from '../../contexts/LabFilterContext';
 import { supabase } from '../../lib/supabase';
 import { recordAuditLog } from '../../services/audit';
-import type { AppRole, Laboratory, LaboratoryRule, OrganizationMember, Profile } from '../../types/database';
+import type {
+  AppRole,
+  Laboratory,
+  LaboratoryRule,
+  OrganizationMember,
+  Profile,
+  TechnicianDirectory,
+} from '../../types/database';
 import { ROLE_LABELS } from '../../utils/rbac';
 import { EmptyState, ErrorState, LoadingState } from '../../components/common/StateViews';
 import { ActionReasonDialog } from '../../components/common/ModalDialog';
+import { formatSupabaseError, isMissingSchemaObjectError } from '../../utils/format';
+import { normalizeBuildingName } from '../../data/officialContacts';
 
 export function UsersPage() {
   const { profile, role } = useAuth();
@@ -58,8 +67,7 @@ export function UsersPage() {
       <div>
         <h1 className="font-display text-2xl font-bold text-white">Manajemen Pengguna &amp; Role</h1>
         <p className="text-xs text-slate-400">
-          Pembuatan akun baru dilakukan oleh Super Admin melalui Supabase Auth Dashboard / undangan resmi.
-          Role disimpan pada tabel <code className="text-cyan-300">profiles</code> yang dilindungi RLS.
+          Pembuatan akun baru dilakukan oleh Super Admin SILABSMI melalui Supabase Auth Dashboard / undangan resmi. Role disimpan pada tabel <code className="text-cyan-300">profiles</code> yang dilindungi RLS.
         </p>
       </div>
 
@@ -315,10 +323,18 @@ export function OrganizationAdminPage() {
 }
 
 export function TechniciansPage() {
+  const { profile, can } = useAuth();
+  const canWrite = can('directory.write');
+  const [technicians, setTechnicians] = useState<TechnicianDirectory[]>([]);
   const [techProfiles, setTechProfiles] = useState<Profile[]>([]);
   const [orgTechs, setOrgTechs] = useState<OrganizationMember[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [schemaNotice, setSchemaNotice] = useState<string | null>(null);
+  const [editingTech, setEditingTech] = useState<TechnicianDirectory | null>(null);
+  const [nipInput, setNipInput] = useState('');
+  const [userIdInput, setUserIdInput] = useState('');
+  const [saving, setSaving] = useState(false);
 
   const load = async () => {
     if (!supabase) {
@@ -327,12 +343,34 @@ export function TechniciansPage() {
     }
     setLoading(true);
     setError(null);
-    const [pRes, oRes] = await Promise.all([
+    setSchemaNotice(null);
+    const [tRes, pRes, oRes] = await Promise.all([
+      supabase
+        .from('technicians')
+        .select('*, user:profiles!technicians_user_id_fkey(id, full_name, email, role, is_active)')
+        .order('full_name', { ascending: true }),
       supabase.from('profiles').select('*').eq('role', 'teknisi'),
       supabase.from('organization_members').select('*').eq('role_type', 'teknisi'),
     ]);
-    if (pRes.error) setError(pRes.error.message);
-    else if (oRes.error) setError(oRes.error.message);
+    if (tRes.error) {
+      if (isMissingSchemaObjectError(tRes.error)) {
+        setSchemaNotice(
+          formatSupabaseError(
+            tRes.error,
+            'Tabel teknisi belum tersedia',
+            'Terapkan migration 202612020006 agar direktori teknisi aktif di database Supabase.'
+          )
+        );
+        setTechnicians([]);
+      } else {
+        setError(formatSupabaseError(tRes.error, 'Gagal memuat direktori teknisi'));
+      }
+    } else {
+      setTechnicians((tRes.data ?? []) as TechnicianDirectory[]);
+    }
+
+    if (pRes.error) setError(formatSupabaseError(pRes.error, 'Gagal memuat profil teknisi'));
+    else if (oRes.error) setError(formatSupabaseError(oRes.error, 'Gagal memuat struktur teknisi'));
     else {
       setTechProfiles((pRes.data ?? []) as Profile[]);
       setOrgTechs((oRes.data ?? []) as OrganizationMember[]);
@@ -344,54 +382,186 @@ export function TechniciansPage() {
     void load();
   }, []);
 
+  const saveTechnicianLink = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!supabase || !editingTech) return;
+    setSaving(true);
+    setError(null);
+    const { error: upErr } = await supabase
+      .from('technicians')
+      .update({
+        nip: nipInput.trim() || null,
+        user_id: userIdInput || null,
+      })
+      .eq('id', editingTech.id);
+    if (upErr) {
+      setError(upErr.message);
+      setSaving(false);
+      return;
+    }
+    await recordAuditLog({
+      actorId: profile?.id,
+      action: 'UPDATE_TECHNICIAN',
+      entityTable: 'technicians',
+      entityId: editingTech.id,
+      summary: `Memperbarui data teknisi ${editingTech.full_name}`,
+    });
+    setEditingTech(null);
+    setSaving(false);
+    await load();
+  };
+
   if (loading) return <LoadingState />;
   if (error) return <ErrorState message={error} onRetry={load} />;
 
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="font-display text-2xl font-bold text-white">Data Teknisi / Laboran</h1>
+        <h1 className="font-display text-2xl font-bold text-white">Data Teknisi Laboratorium</h1>
         <p className="text-xs text-slate-400">
-          Satu teknisi melayani operasional Laboratorium Software 1 dan Laboratorium Software 2 secara terpadu.
+          Satu teknisi melayani operasional Laboratorium Software 1 (SW1) dan Software 2 (SW2) di Gedung Sakura.
         </p>
       </div>
 
-      {techProfiles.length === 0 && orgTechs.length === 0 ? (
+      {schemaNotice ? (
+        <ErrorState message={schemaNotice} onRetry={load} />
+      ) : null}
+
+      {technicians.length === 0 && techProfiles.length === 0 && orgTechs.length === 0 ? (
         <EmptyState
-          title="Belum Ada Akun / Data Teknisi"
-          description="Tetapkan role Teknisi pada menu Pengguna atau tambahkan profil teknisi di Struktur Organisasi."
+          title="Belum Ada Data Teknisi"
+          description="Terapkan migration direktori teknisi atau tetapkan role Teknisi pada menu Pengguna."
         />
       ) : (
-        <div className="grid gap-4 md:grid-cols-2">
-          {techProfiles.map((t) => (
-            <div key={t.id} className="surface-admin flex items-center gap-4 rounded-2xl p-5 text-xs">
-              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-cyan-500/15 text-cyan-300">
-                <Wrench className="h-5 w-5" />
-              </div>
-              <div>
-                <p className="font-display text-sm font-bold text-white">{t.full_name}</p>
-                <p className="text-slate-400">{t.email}</p>
-                <span className="mt-1 inline-block rounded bg-teal-500/15 px-2 py-0.5 text-[10px] text-teal-300">
-                  Cakupan: Software 1 &amp; Software 2
-                </span>
-              </div>
+        <div className="space-y-4">
+          {technicians.length > 0 ? (
+            <div className="grid gap-4 md:grid-cols-2">
+              {technicians.map((tech) => (
+                <div key={tech.id} className="surface-admin space-y-3 rounded-2xl p-5 text-xs">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-center gap-3">
+                      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-cyan-500/15 text-cyan-300">
+                        <Wrench className="h-5 w-5" />
+                      </div>
+                      <div>
+                        <span className="font-mono text-[10px] uppercase text-teal-300">
+                          {tech.personnel_type}
+                        </span>
+                        <p className="font-display text-sm font-bold text-white">
+                          {tech.full_name}
+                          {tech.academic_title ? `, ${tech.academic_title}` : ''}
+                        </p>
+                        <p className="text-slate-400">{tech.position_title}</p>
+                      </div>
+                    </div>
+                    {canWrite ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingTech(tech);
+                          setNipInput(tech.nip ?? '');
+                          setUserIdInput(tech.user_id ?? '');
+                        }}
+                        className="rounded-lg border border-slate-700 px-2.5 py-1 text-[11px] text-cyan-300 hover:border-cyan-400/50"
+                      >
+                        Lengkapi NIP / Akun
+                      </button>
+                    ) : null}
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 rounded-xl border border-slate-800 bg-slate-900/50 p-3">
+                    <div>
+                      <span className="text-slate-500">Penempatan</span>
+                      <p className="font-mono font-semibold text-cyan-300">
+                        {tech.room_scopes.join(' & ')} · {tech.building}
+                      </p>
+                    </div>
+                    <div>
+                      <span className="text-slate-500">NIP</span>
+                      <p className="font-mono text-slate-200">{tech.nip || 'Belum diberikan'}</p>
+                    </div>
+                    <div className="col-span-2">
+                      <span className="text-slate-500">Akun SILABSMI</span>
+                      <p className="text-slate-300">
+                        {tech.user ? `${tech.user.full_name} (${tech.user.email})` : 'Belum terhubung'}
+                      </p>
+                    </div>
+                  </div>
+                  {editingTech?.id === tech.id ? (
+                    <form onSubmit={saveTechnicianLink} className="space-y-2 border-t border-slate-800 pt-3">
+                      <div className="grid gap-2 sm:grid-cols-2">
+                        <input
+                          value={nipInput}
+                          onChange={(e) => setNipInput(e.target.value)}
+                          placeholder="NIP (kosongkan jika belum ada)"
+                          className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 font-mono text-white"
+                        />
+                        <select
+                          value={userIdInput}
+                          onChange={(e) => setUserIdInput(e.target.value)}
+                          className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-white"
+                        >
+                          <option value="">Tidak terhubung akun login</option>
+                          {techProfiles.map((p) => (
+                            <option key={p.id} value={p.id}>
+                              {p.full_name} ({p.email})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div className="flex justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setEditingTech(null)}
+                          className="rounded-lg border border-slate-700 px-3 py-1 text-slate-300"
+                        >
+                          Batal
+                        </button>
+                        <button
+                          type="submit"
+                          disabled={saving}
+                          className="rounded-lg bg-cyan-400 px-3 py-1 font-semibold text-slate-950"
+                        >
+                          {saving ? 'Menyimpan...' : 'Simpan'}
+                        </button>
+                      </div>
+                    </form>
+                  ) : null}
+                </div>
+              ))}
             </div>
-          ))}
-          {orgTechs.map((o) => (
-            <div key={o.id} className="surface-admin flex items-center gap-4 rounded-2xl p-5 text-xs">
-              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-teal-500/15 text-teal-300">
-                <Users className="h-5 w-5" />
+          ) : null}
+
+          <div className="grid gap-4 md:grid-cols-2">
+            {techProfiles.map((t) => (
+              <div key={t.id} className="surface-admin flex items-center gap-4 rounded-2xl p-5 text-xs">
+                <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-cyan-500/15 text-cyan-300">
+                  <Wrench className="h-5 w-5" />
+                </div>
+                <div>
+                  <p className="font-display text-sm font-bold text-white">{t.full_name}</p>
+                  <p className="text-slate-400">{t.email}</p>
+                  <span className="mt-1 inline-block rounded bg-teal-500/15 px-2 py-0.5 text-[10px] text-teal-300">
+                    Akun Role Teknisi · SW1 &amp; SW2
+                  </span>
+                </div>
               </div>
-              <div>
-                <p className="font-display text-sm font-bold text-white">
-                  {o.full_name}
-                  {o.academic_title ? `, ${o.academic_title}` : ''}
-                </p>
-                <p className="text-slate-400">{o.position_title}</p>
-                {o.duties ? <p className="mt-1 text-slate-300">{o.duties}</p> : null}
+            ))}
+            {orgTechs.map((o) => (
+              <div key={o.id} className="surface-admin flex items-center gap-4 rounded-2xl p-5 text-xs">
+                <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-teal-500/15 text-teal-300">
+                  <Users className="h-5 w-5" />
+                </div>
+                <div>
+                  <p className="font-display text-sm font-bold text-white">
+                    {o.full_name}
+                    {o.academic_title ? `, ${o.academic_title}` : ''}
+                  </p>
+                  <p className="text-slate-400">{o.position_title}</p>
+                  {o.duties ? <p className="mt-1 text-slate-300">{o.duties}</p> : null}
+                </div>
               </div>
-            </div>
-          ))}
+            ))}
+          </div>
         </div>
       )}
     </div>
@@ -490,7 +660,7 @@ export function SettingsPage() {
             <div className="flex items-center justify-between border-b border-slate-800 pb-2">
               <span className="font-mono font-bold text-cyan-300">{lab.code}</span>
               <span className="text-slate-400">
-                {lab.building}, {lab.floor}
+                {normalizeBuildingName(lab.building)}, {lab.floor}
               </span>
             </div>
             <div className="grid grid-cols-2 gap-3">

@@ -102,7 +102,7 @@ create table public.laboratories (
   id uuid primary key default gen_random_uuid(),
   code text not null unique check (code in ('SW1', 'SW2')),
   name text not null,
-  building text not null default 'Gedung Seroja',
+  building text not null default 'Gedung Sakura',
   floor text not null default 'Lantai 2',
   capacity integer check (capacity is null or capacity >= 0),
   computer_count integer check (computer_count is null or computer_count >= 0),

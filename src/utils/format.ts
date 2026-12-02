@@ -95,6 +95,7 @@ export function formatTimeRange(start: string, end: string): string {
 export function getStatusBadgeClass(status: string): string {
   switch (status) {
     case 'baik':
+    case 'aktif':
     case 'disetujui':
     case 'diterbitkan':
     case 'dikembalikan':
@@ -110,6 +111,7 @@ export function getStatusBadgeClass(status: string): string {
     case 'berlangsung':
     case 'dalam_perbaikan':
     case 'maintenance':
+    case 'lulus':
       return 'bg-cyan-500/15 text-cyan-300 border-cyan-500/30';
     case 'rusak_ringan':
     case 'bermasalah':
@@ -122,8 +124,54 @@ export function getStatusBadgeClass(status: string): string {
     case 'terlambat':
     case 'dibatalkan':
     case 'tidak_tersedia':
+    case 'nonaktif':
       return 'bg-rose-500/15 text-rose-300 border-rose-500/30';
     default:
       return 'bg-slate-700/40 text-slate-300 border-slate-600/40';
   }
+}
+
+interface SupabaseLikeError {
+  message?: string;
+  code?: string;
+  details?: string | null;
+  hint?: string | null;
+}
+
+export function isMissingSchemaObjectError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const e = err as SupabaseLikeError;
+  const code = e.code ?? '';
+  const msg = (e.message ?? '').toLowerCase();
+  return (
+    code === 'PGRST205' ||
+    code === 'PGRST202' ||
+    code === '42703' ||
+    code === '42P01' ||
+    code === '42883' ||
+    msg.includes('schema cache') ||
+    msg.includes('does not exist')
+  );
+}
+
+export function formatSupabaseError(
+  err: unknown,
+  fallback: string,
+  missingSchemaHint?: string
+): string {
+  if (err instanceof Error) {
+    return isMissingSchemaObjectError(err) && missingSchemaHint
+      ? `${err.message} (${missingSchemaHint})`
+      : err.message;
+  }
+  if (err && typeof err === 'object' && 'message' in err) {
+    const e = err as SupabaseLikeError;
+    const raw = typeof e.message === 'string' && e.message.trim() ? e.message.trim() : fallback;
+    const prefix = e.code ? `[${e.code}] ` : '';
+    if (isMissingSchemaObjectError(e) && missingSchemaHint) {
+      return `${prefix}${raw} — ${missingSchemaHint}`;
+    }
+    return `${prefix}${raw}`;
+  }
+  return fallback;
 }

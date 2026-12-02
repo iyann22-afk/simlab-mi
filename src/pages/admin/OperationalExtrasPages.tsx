@@ -66,7 +66,7 @@ export function CategoriesPage() {
     <div className="space-y-6">
       <div>
         <h1 className="font-display text-2xl font-bold text-white">Kategori Barang Inventaris</h1>
-        <p className="text-xs text-slate-400">Kategori standar SIMLAB MI untuk pengelompokan dan validasi import.</p>
+        <p className="text-xs text-slate-400">Kategori standar SILABSMI untuk pengelompokan dan validasi import.</p>
       </div>
 
       {error ? <ErrorState message={error} onRetry={load} /> : null}

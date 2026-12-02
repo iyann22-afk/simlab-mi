@@ -6,7 +6,7 @@ values
   (
     'SW1',
     'Laboratorium Software 1',
-    'Gedung Seroja',
+    'Gedung Sakura',
     'Lantai 2',
     null,
     null,
@@ -16,7 +16,7 @@ values
   (
     'SW2',
     'Laboratorium Software 2',
-    'Gedung Seroja',
+    'Gedung Sakura',
     'Lantai 2',
     null,
     null,
@@ -42,38 +42,99 @@ on conflict (code) do nothing;
 
 insert into public.sop_categories (code, name, description, sort_order)
 values
-  ('SOP-01', 'SOP Penggunaan Laboratorium', 'Tata cara masuk, penggunaan ruang, dan ketertiban umum laboratorium', 1),
-  ('SOP-02', 'SOP Penggunaan Komputer', 'Prosedur menyalakan, mengoperasikan, dan mematikan workstation', 2),
-  ('SOP-03', 'SOP Peminjaman Barang', 'Alur pengajuan, verifikasi stok, persetujuan, dan serah terima barang', 3),
-  ('SOP-04', 'SOP Pengembalian Barang', 'Prosedur pemeriksaan kondisi dan pencatatan pengembalian alat', 4),
-  ('SOP-05', 'SOP Praktik Hardware', 'Keselamatan kerja perakitan dan pengujian perangkat keras komputer', 5),
-  ('SOP-06', 'SOP Praktik Elektronika dan IoT', 'Prosedur penggunaan mikrokontroler, sensor, dan catu daya', 6),
-  ('SOP-07', 'SOP Pelaporan Kerusakan', 'Tata cara pelaporan kendala perangkat melalui helpdesk teknisi', 7),
-  ('SOP-08', 'SOP Maintenance dan Perawatan', 'Prosedur pemeliharaan berkala dan perbaikan perangkat laboratorium', 8),
-  ('SOP-09', 'SOP Penggunaan Jaringan', 'Ketentuan penggunaan akses jaringan lokal dan internet laboratorium', 9),
-  ('SOP-10', 'SOP Keselamatan dan Keamanan Laboratorium', 'Prosedur K3, kelistrikan, evakuasi, dan keamanan aset ruang', 10)
+  ('SOP-01', 'SOP Pemakaian Komputer Saat Praktikum', 'Prosedur penggunaan komputer laboratorium pada saat kegiatan praktikum berlangsung', 1),
+  ('SOP-02', 'SOP Mengakhiri Penggunaan Komputer', 'Prosedur penyelesaian penggunaan perangkat komputer, pengisian form pemakaian, dan kerapian ruang', 2),
+  ('SOP-03', 'SOP Peminjaman Ruangan', 'Prosedur peminjaman ruangan untuk perkuliahan tidak terjadwal, ujian pegawai, seminar TA, seminar PUM, dan kegiatan lainnya', 3),
+  ('SOP-04', 'SOP Pemeriksaan Perangkat oleh Teknisi', 'Prosedur pemeriksaan histori perangkat, perawatan, dan pengajuan penggantian atau penambahan alat', 4)
 on conflict (code) do nothing;
 
--- Template awal SOP seluruh kategori (wajib berstatus draft, tanpa nomor/tanggal resmi institusi)
+-- 4 SOP resmi yang dijalankan pada Laboratorium Software
 insert into public.sop_documents (
   doc_code, title, category_id, laboratory_id, purpose, scope, person_in_charge,
-  procedure_steps, version_number, status
+  related_equipment, related_documents, procedure_steps, version_number, status, published_at
 )
-select
-  'DRAFT-' || c.code,
-  'Draft Template: ' || c.name,
-  c.id,
-  null,
-  'Template awal untuk disempurnakan Admin Laboratorium dan disahkan oleh Kepala Laboratorium sebelum diterbitkan.',
-  'Laboratorium Software 1 dan Laboratorium Software 2 (Gedung Seroja Lantai 2)',
-  'Admin Laboratorium / Teknisi',
-  jsonb_build_array(
-    'Lengkapi dasar kebijakan, tujuan, dan ruang lingkup resmi institusi.',
-    'Susun langkah pelaksanaan operasional secara terurut dan terukur.',
-    'Unggah dokumen PDF resmi yang telah direview jika tersedia.',
-    'Ajukan dokumen untuk diperiksa dan disahkan oleh Kepala Laboratorium.'
+values
+  (
+    'SOP-LAB-01',
+    'SOP Pemakaian Komputer pada Saat Praktikum',
+    (select id from public.sop_categories where code = 'SOP-01'),
+    null,
+    'Menjadi pedoman penggunaan komputer di Laboratorium Software saat praktikum agar kegiatan berjalan tertib dan kondisi perangkat tetap terpantau.',
+    'Laboratorium Software 1 dan Laboratorium Software 2 (Gedung Sakura Lantai 2)',
+    'Pengguna Laboratorium & Teknisi Laboratorium',
+    'CPU, Monitor, Keyboard, Mouse, Meja, Kursi',
+    null,
+    jsonb_build_array(
+      'Pengguna masuk sesuai dengan jadwal perkuliahan.',
+      'Pengguna duduk pada tempat praktikum.',
+      'Pengguna membersihkan lingkungan kerja (CPU, Keyboard, Monitor, Mouse, Meja, dan Kursi).',
+      'Pengguna memeriksa perangkat yang digunakan.',
+      'Pengguna menggunakan komputer.',
+      'Pengguna melaporkan ke teknisi laboratorium jika terjadi gangguan atau kerusakan.'
+    ),
+    1,
+    'diterbitkan',
+    timezone('utc', now())
   ),
-  1,
-  'draft'
-from public.sop_categories c
+  (
+    'SOP-LAB-02',
+    'SOP Mengakhiri Penggunaan Komputer',
+    (select id from public.sop_categories where code = 'SOP-02'),
+    null,
+    'Memastikan seluruh perangkat komputer dimatikan dengan prosedur yang benar, ruang kembali rapi, dan pemakaian tercatat pada Form Pemakaian Laboratorium Online.',
+    'Laboratorium Software 1 dan Laboratorium Software 2 (Gedung Sakura Lantai 2)',
+    'Pengguna Laboratorium',
+    'Komputer Workstation, Meja, Kursi, Form Pemakaian Laboratorium Online',
+    'Form Pemakaian Laboratorium Online',
+    jsonb_build_array(
+      'Pengguna mematikan semua aplikasi yang digunakan.',
+      'Pengguna mematikan perangkat dengan prosedur yang baik.',
+      'Pengguna merapikan meja, kursi, mouse, keyboard, dan monitor.',
+      'Pengguna mengisi Form Pemakaian Laboratorium Online dengan mengunjungi link yang sudah disediakan.',
+      'Pengguna meninggalkan ruangan laboratorium tanpa meninggalkan sampah ataupun barang miliknya.'
+    ),
+    1,
+    'diterbitkan',
+    timezone('utc', now())
+  ),
+  (
+    'SOP-LAB-03',
+    'SOP Peminjaman Ruangan (Perkuliahan Tidak Terjadwal, Ujian Pegawai, Seminar TA, Seminar PUM, dll)',
+    (select id from public.sop_categories where code = 'SOP-03'),
+    null,
+    'Mengatur alur pengecekan slot jadwal, pengisian form peminjaman ruangan, persetujuan Kepala Lab, dan tindak lanjut balasan oleh Teknisi.',
+    'Laboratorium Software 1 dan Laboratorium Software 2 (Gedung Sakura Lantai 2)',
+    'Kepala Laboratorium & Teknisi Laboratorium',
+    'Ruang Laboratorium Software 1 & 2, Form Peminjaman Laboratorium Online',
+    'Form Peminjaman Laboratorium Online, Surat Permohonan',
+    jsonb_build_array(
+      'Pengguna memeriksa jadwal peminjaman yang tersedia di link online Form Peminjaman Laboratorium.',
+      'Pengguna mengisi slot yang kosong di Form Peminjaman Laboratorium.',
+      'Kepala Lab menyetujui atau menolak surat permohonan.',
+      'Jika disetujui, pengguna menyiapkan segala hal yang dibutuhkan saat hari peminjaman.',
+      'Jika tidak disetujui, Teknisi membuat e-mail balasan kepada peminjam.'
+    ),
+    1,
+    'diterbitkan',
+    timezone('utc', now())
+  ),
+  (
+    'SOP-LAB-04',
+    'SOP Pemeriksaan Perangkat oleh Teknisi',
+    (select id from public.sop_categories where code = 'SOP-04'),
+    null,
+    'Menjamin pemeriksaan berkala, perawatan, serta pengajuan penggantian atau penambahan perangkat laboratorium berjalan terdokumentasi hingga ke UTP LAB Polinela.',
+    'Laboratorium Software 1 dan Laboratorium Software 2 (Gedung Sakura Lantai 2)',
+    'Teknisi Laboratorium & Kepala Laboratorium',
+    'Workstation, Perangkat Jaringan, Perangkat Pendukung Laboratorium',
+    'Form Pemakaian Laboratorium Online, Daftar Pengajuan Alat, Surat Pengajuan Alat ke UTP LAB Polinela',
+    jsonb_build_array(
+      'Teknisi melihat history perangkat melalui Form Pemakaian Laboratorium Online atau langsung memeriksa keadaan di laboratorium.',
+      'Teknisi melakukan perawatan (penggantian, upgrade, dll) sesuai dengan catatan kerusakan pada Form Pemakaian Laboratorium Online maupun laporan secara lisan.',
+      'Jika dibutuhkan penggantian atau penambahan perangkat, Teknisi mengajukan daftar pengajuan alat ke Kepala Lab. Kemudian Kepala Lab memeriksa, menerima atau menolak. Jika diterima, maka Kepala Lab mengajukan surat pengajuan alat ke UTP LAB Polinela.'
+    ),
+    1,
+    'diterbitkan',
+    timezone('utc', now())
+  )
 on conflict (doc_code) do nothing;

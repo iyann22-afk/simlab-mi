@@ -7,7 +7,6 @@ import {
   Calendar,
   CalendarCheck2,
   ClipboardCheck,
-  Cpu,
   FileCheck2,
   FileSpreadsheet,
   FolderTree,
@@ -23,6 +22,7 @@ import {
   RotateCcw,
   Settings,
   Shield,
+  UserCheck,
   Users,
   Wrench,
   X,
@@ -31,6 +31,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { useLabFilter } from '../../contexts/LabFilterContext';
 import { ROLE_LABELS, type Permission } from '../../utils/rbac';
 import { SupabaseConnectionBanner } from '../common/StateViews';
+import { AppLogo } from '../common/AppLogo';
 
 interface SidebarItem {
   to: string;
@@ -38,6 +39,7 @@ interface SidebarItem {
   icon: typeof LayoutDashboard;
   permission?: Permission;
   end?: boolean;
+  group?: string;
 }
 
 const SIDEBAR_ITEMS: SidebarItem[] = [
@@ -49,7 +51,21 @@ const SIDEBAR_ITEMS: SidebarItem[] = [
   { to: '/dashboard/software', label: 'Katalog Software', icon: HardDrive, permission: 'computers.view' },
   { to: '/dashboard/peminjaman', label: 'Peminjaman', icon: ClipboardCheck, permission: 'loans.request' },
   { to: '/dashboard/pengembalian', label: 'Pengembalian', icon: RotateCcw, permission: 'loans.process' },
-  { to: '/dashboard/jadwal-praktikum', label: 'Jadwal Praktikum', icon: Calendar, permission: 'schedules.view' },
+  {
+    to: '/dashboard/jadwal-sw1',
+    label: 'Jadwal Software 1',
+    icon: Calendar,
+    permission: 'schedules.view',
+    group: 'JADWAL LABORATORIUM',
+  },
+  {
+    to: '/dashboard/jadwal-sw2',
+    label: 'Jadwal Software 2',
+    icon: Calendar,
+    permission: 'schedules.view',
+    group: 'JADWAL LABORATORIUM',
+  },
+  { to: '/dashboard/jadwal-praktikum', label: 'Jadwal Kegiatan Harian', icon: Calendar, permission: 'schedules.view' },
   { to: '/dashboard/jadwal-ta', label: 'Jadwal TA', icon: GraduationCap, permission: 'schedules.view' },
   { to: '/dashboard/booking', label: 'Booking Ruangan', icon: CalendarCheck2, permission: 'bookings.request' },
   { to: '/dashboard/organisasi', label: 'Struktur Organisasi', icon: Users, permission: 'organization.write' },
@@ -61,6 +77,20 @@ const SIDEBAR_ITEMS: SidebarItem[] = [
   { to: '/dashboard/pengumuman', label: 'Pengumuman', icon: Megaphone, permission: 'announcements.write' },
   { to: '/dashboard/galeri', label: 'Galeri', icon: Image, permission: 'announcements.write' },
   { to: '/dashboard/laporan', label: 'Laporan', icon: BarChart3, permission: 'reports.view' },
+  {
+    to: '/dashboard/mahasiswa',
+    label: 'Data Mahasiswa',
+    icon: GraduationCap,
+    permission: 'directory.view',
+    group: 'DIREKTORI AKADEMIK',
+  },
+  {
+    to: '/dashboard/dosen',
+    label: 'Data Dosen',
+    icon: UserCheck,
+    permission: 'directory.view',
+    group: 'DIREKTORI AKADEMIK',
+  },
   { to: '/dashboard/pengguna', label: 'Pengguna', icon: Users, permission: 'users.manage' },
   { to: '/dashboard/audit-log', label: 'Audit Log', icon: Activity, permission: 'audit.view' },
   { to: '/dashboard/pengaturan', label: 'Pengaturan', icon: Settings, permission: 'settings.manage' },
@@ -89,12 +119,10 @@ export function DashboardLayout() {
       >
         <div className="flex items-center justify-between border-b border-slate-800/80 px-5 py-4">
           <Link to="/" className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-cyan-400/35 bg-cyan-500/10 text-cyan-300">
-              <Cpu className="h-5 w-5" />
-            </div>
+            <AppLogo size="sm" />
             <div>
-              <p className="font-display text-sm font-bold text-white">SIMLAB MI</p>
-              <p className="font-mono text-[10px] text-slate-400">Seroja Lantai 2</p>
+              <p className="font-display text-sm font-bold text-white">SILABSMI</p>
+              <p className="font-mono text-[10px] text-slate-400">SW1 &amp; SW2 · Sakura</p>
             </div>
           </Link>
           <button
@@ -108,24 +136,34 @@ export function DashboardLayout() {
         </div>
 
         <nav className="flex-1 space-y-0.5 overflow-y-auto px-3 py-4">
-          {visibleItems.map((item) => (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              end={item.end}
-              onClick={() => setSidebarOpen(false)}
-              className={({ isActive }) =>
-                `flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium transition ${
-                  isActive
-                    ? 'bg-cyan-400/15 text-cyan-300 border border-cyan-400/25'
-                    : 'text-slate-300 hover:bg-slate-800/60 hover:text-white border border-transparent'
-                }`
-              }
-            >
-              <item.icon className="h-4 w-4 shrink-0" />
-              <span className="truncate">{item.label}</span>
-            </NavLink>
-          ))}
+          {visibleItems.map((item, idx) => {
+            const showGroupHeader =
+              Boolean(item.group) && (idx === 0 || visibleItems[idx - 1].group !== item.group);
+            return (
+              <div key={item.to}>
+                {showGroupHeader ? (
+                  <p className="px-3 pt-4 pb-1.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                    {item.group}
+                  </p>
+                ) : null}
+                <NavLink
+                  to={item.to}
+                  end={item.end}
+                  onClick={() => setSidebarOpen(false)}
+                  className={({ isActive }) =>
+                    `flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium transition ${
+                      isActive
+                        ? 'bg-cyan-400/15 text-cyan-300 border border-cyan-400/25'
+                        : 'text-slate-300 hover:bg-slate-800/60 hover:text-white border border-transparent'
+                    }`
+                  }
+                >
+                  <item.icon className="h-4 w-4 shrink-0" />
+                  <span className="truncate">{item.label}</span>
+                </NavLink>
+              </div>
+            );
+          })}
         </nav>
 
         <div className="border-t border-slate-800/80 p-4 text-xs">

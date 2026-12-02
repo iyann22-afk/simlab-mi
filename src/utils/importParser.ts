@@ -272,9 +272,9 @@ export function downloadInventoryTemplate(format: 'xlsx' | 'csv' = 'xlsx'): void
   XLSX.utils.book_append_sheet(wb, ws, 'Template_Inventaris');
 
   if (format === 'csv') {
-    XLSX.writeFile(wb, 'template-inventaris-simlab-mi.csv', { bookType: 'csv' });
+    XLSX.writeFile(wb, 'template-inventaris-silabsmi.csv', { bookType: 'csv' });
   } else {
-    XLSX.writeFile(wb, 'template-inventaris-simlab-mi.xlsx');
+    XLSX.writeFile(wb, 'template-inventaris-silabsmi.xlsx');
   }
 }
 

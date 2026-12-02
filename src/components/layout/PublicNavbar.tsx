@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Link, NavLink } from 'react-router-dom';
-import { Cpu, LogIn, Menu, ShieldCheck, X } from 'lucide-react';
+import { LogIn, Menu, ShieldCheck, X } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { getDefaultRouteForRole } from '../../utils/rbac';
+import { AppLogo } from '../common/AppLogo';
 
 const NAV_LINKS = [
   { to: '/', label: 'Beranda' },
@@ -39,17 +40,10 @@ export function PublicNavbar() {
     >
       <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3.5 sm:px-6 lg:px-8">
         <Link to="/" className="group flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-cyan-400/35 bg-cyan-500/10 text-cyan-300 transition group-hover:border-cyan-300 group-hover:bg-cyan-400/20">
-            <Cpu className="h-5 w-5" />
-          </div>
+          <AppLogo size="md" className="transition group-hover:border-cyan-400/50" />
           <div>
-            <div className="flex items-center gap-2">
-              <span className="font-display text-base font-bold tracking-tight text-white">SIMLAB MI</span>
-              <span className="hidden rounded border border-teal-400/30 bg-teal-500/10 px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-teal-300 sm:inline-block">
-                Seroja Lt.2
-              </span>
-            </div>
-            <p className="text-[11px] text-slate-400">Lab Software · Manajemen Informatika Polinela</p>
+            <span className="font-display text-base font-bold tracking-tight text-white">SILABSMI</span>
+            <p className="text-[11px] text-slate-400">Sistem Informasi Laboratorium Software Prodi MI</p>
           </div>
         </Link>
 

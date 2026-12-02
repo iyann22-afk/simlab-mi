@@ -1,4 +1,6 @@
 import { supabase } from '../lib/supabase';
+import { OFFICIAL_SOP_CATEGORIES, OFFICIAL_SOP_DOCUMENTS } from '../data/officialSops';
+import { isMissingSchemaObjectError } from '../utils/format';
 import type {
   Announcement,
   GalleryItem,
@@ -59,19 +61,44 @@ export async function fetchPublicOrganization(): Promise<OrganizationMember[]> {
 
 export async function fetchPublicSchedules(limit = 30, upcomingOnly = false): Promise<ScheduleItem[]> {
   if (!supabase) return [];
+  const today = new Date().toISOString().slice(0, 10);
+
   let query = supabase
     .from('schedules')
     .select('*, laboratory:laboratories(id, code, name)')
-    .neq('status', 'dibatalkan');
+    .neq('status', 'dibatalkan')
+    .eq('workflow_status', 'diterbitkan');
   if (upcomingOnly) {
-    query = query.gte('schedule_date', new Date().toISOString().slice(0, 10));
+    query = query.gte('schedule_date', today);
   }
   const { data, error } = await query
-    .order('schedule_date', { ascending: true })
+    .order('schedule_date', { ascending: true, nullsFirst: false })
+    .order('day_of_week', { ascending: true, nullsFirst: false })
     .order('start_time', { ascending: true })
     .limit(limit);
-  if (error) throw error;
-  return (data ?? []) as ScheduleItem[];
+
+  if (!error) {
+    return (data ?? []) as ScheduleItem[];
+  }
+
+  // Kompatibilitas skema fondasi sebelum migration 202612020006 diterapkan ke remote
+  if (isMissingSchemaObjectError(error)) {
+    let legacyQuery = supabase
+      .from('schedules')
+      .select('*, laboratory:laboratories(id, code, name)')
+      .neq('status', 'dibatalkan');
+    if (upcomingOnly) {
+      legacyQuery = legacyQuery.gte('schedule_date', today);
+    }
+    const legacyRes = await legacyQuery
+      .order('schedule_date', { ascending: true })
+      .order('start_time', { ascending: true })
+      .limit(limit);
+    if (legacyRes.error) throw legacyRes.error;
+    return (legacyRes.data ?? []) as ScheduleItem[];
+  }
+
+  throw error;
 }
 
 export async function requestPublishedSopDownload(sopId: string): Promise<string> {
@@ -115,8 +142,15 @@ export async function fetchPublicSoftware(): Promise<SoftwareCatalogItem[]> {
 export async function fetchPublicSops(): Promise<{
   categories: SopCategory[];
   documents: SopDocument[];
+  source: 'database' | 'offline';
 }> {
-  if (!supabase) return { categories: [], documents: [] };
+  if (!supabase) {
+    return {
+      categories: OFFICIAL_SOP_CATEGORIES,
+      documents: OFFICIAL_SOP_DOCUMENTS,
+      source: 'offline',
+    };
+  }
   const [catRes, docRes] = await Promise.all([
     supabase.from('sop_categories').select('*').order('sort_order', { ascending: true }),
     supabase
@@ -130,6 +164,7 @@ export async function fetchPublicSops(): Promise<{
   return {
     categories: (catRes.data ?? []) as SopCategory[],
     documents: (docRes.data ?? []) as SopDocument[],
+    source: 'database',
   };
 }
 

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { CheckCircle2, Cpu, ExternalLink, Monitor, XCircle } from 'lucide-react';
+import { CheckCircle2, Cpu, ExternalLink, MapPin, Monitor, XCircle } from 'lucide-react';
+import { GEDUNG_SAKURA_MAPS_URL, normalizeBuildingName } from '../../data/officialContacts';
 import {
   fetchPublicLabSummary,
   fetchPublicSoftware,
@@ -93,9 +94,16 @@ export function FasilitasPage() {
                     <span className="rounded-lg border border-cyan-400/30 bg-cyan-500/10 px-2.5 py-1 font-mono text-xs text-cyan-300">
                       {item.code}
                     </span>
-                    <span className="text-xs text-slate-400">
-                      {item.building} · {item.floor}
-                    </span>
+                    <a
+                      href={GEDUNG_SAKURA_MAPS_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      title="Buka lokasi Gedung Sakura di Google Maps"
+                      className="inline-flex items-center gap-1 text-xs text-slate-400 transition hover:text-cyan-300 hover:underline"
+                    >
+                      <MapPin className="h-3.5 w-3.5 text-cyan-400" />
+                      {normalizeBuildingName(item.building)} · {item.floor}
+                    </a>
                   </div>
                   <h2 className="mt-3 font-display text-xl font-bold text-white">{item.name}</h2>
 

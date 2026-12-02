@@ -14,6 +14,7 @@ export function SopPublicPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [downloadMsg, setDownloadMsg] = useState<string | null>(null);
+  const [source, setSource] = useState<'database' | 'offline'>('database');
 
   const load = async () => {
     setLoading(true);
@@ -22,6 +23,7 @@ export function SopPublicPage() {
       const res = await fetchPublicSops();
       setCategories(res.categories);
       setDocuments(res.documents);
+      setSource(res.source);
       if (res.documents.length > 0 && !selectedDoc) {
         setSelectedDoc(res.documents[0]);
       }
@@ -67,15 +69,16 @@ export function SopPublicPage() {
   return (
     <div className="mx-auto max-w-7xl space-y-8 px-4 py-14 sm:px-6 lg:px-8">
       <div>
-        <span className="font-mono text-xs uppercase tracking-widest text-teal-400">
-          Dokumen Resmi Laboratorium
+        <span className={`font-mono text-xs uppercase tracking-widest ${source === 'offline' ? 'text-amber-300' : 'text-teal-400'}`}>
+          {source === 'offline' ? 'Data SOP lokal / offline · belum diverifikasi remote' : 'Dokumen Resmi Laboratorium'}
         </span>
         <h1 className="mt-1 font-display text-3xl font-bold text-white sm:text-4xl">
           Standard Operating Procedure (SOP)
         </h1>
         <p className="mt-2 max-w-3xl text-sm text-slate-400">
-          Halaman ini hanya menampilkan dokumen SOP resmi yang telah diperiksa, disetujui, dan
-          diterbitkan oleh Kepala Laboratorium. Dokumen berstatus draft atau revisi tidak ditampilkan di publik.
+          {source === 'offline'
+            ? 'Supabase belum dikonfigurasi. Konten di bawah berasal dari data lokal dan status penerbitannya belum diverifikasi.'
+            : 'Halaman ini hanya menampilkan SOP dari database yang berstatus diterbitkan. Dokumen draft atau revisi tidak ditampilkan.'}
         </p>
       </div>
 
@@ -146,12 +149,14 @@ export function SopPublicPage() {
                       <span className="rounded bg-cyan-500/15 px-2 py-0.5 font-mono text-cyan-300">
                         {selectedDoc.doc_code}
                       </span>
-                      <span className="rounded bg-emerald-500/15 px-2 py-0.5 text-emerald-300">
-                        Resmi · Versi {selectedDoc.version_number}
+                      <span className={`rounded px-2 py-0.5 ${source === 'offline' ? 'bg-amber-500/15 text-amber-200' : 'bg-emerald-500/15 text-emerald-300'}`}>
+                        {source === 'offline' ? 'Data lokal · belum diverifikasi' : 'Resmi'} · Versi {selectedDoc.version_number}
                       </span>
-                      <span className="text-slate-400">
-                        Berlaku: {formatDateId(selectedDoc.effective_date)}
-                      </span>
+                      {selectedDoc.effective_date ? (
+                        <span className="text-slate-400">
+                          Berlaku: {formatDateId(selectedDoc.effective_date)}
+                        </span>
+                      ) : null}
                     </div>
                     <h2 className="mt-2 font-display text-2xl font-bold text-white">
                       {selectedDoc.title}

@@ -1,4 +1,4 @@
-# Panduan Import Excel & CSV — SIMLAB MI
+# Panduan Import Excel & CSV — SILABSMI (Sistem Informasi Laboratorium Software Prodi MI)
 
 1. Buka menu **Import Excel/CSV** (`/dashboard/import`).
 2. Unduh template `.xlsx` atau `.csv`.

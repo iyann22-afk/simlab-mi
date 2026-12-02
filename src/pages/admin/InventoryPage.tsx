@@ -342,7 +342,7 @@ export function InventoryPage() {
         sumber_pengadaan: item.sumber_pengadaan ?? '',
         lokasi_detail: item.lokasi_detail ?? '',
       })),
-      `inventaris-simlab-${selectedLab.toLowerCase()}.xlsx`,
+      `inventaris-silabsmi-${selectedLab.toLowerCase()}.xlsx`,
       'Inventaris'
     );
   };
