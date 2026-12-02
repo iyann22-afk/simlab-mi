@@ -1,0 +1,5 @@
+# Supabase Edge Function configuration for SIMLAB MI
+[functions.download-published-sop]
+# Public visitors on /sop use VITE_SUPABASE_PUBLISHABLE_KEY without a user JWT.
+# Access control is enforced server-side inside the function (status = 'diterbitkan').
+verify_jwt = false

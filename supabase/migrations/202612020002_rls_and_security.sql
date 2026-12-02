@@ -187,6 +187,9 @@ begin
           raise exception 'Tidak dapat mengurangi jumlah di bawah unit yang sedang dipinjam (sedang dipinjam: %)', (old.jumlah - old.jumlah_tersedia);
         end if;
         new.jumlah_tersedia := v_next_available;
+      else
+        -- Prevent direct REST tampering with jumlah_tersedia; only loan RPCs may modify available stock independently
+        new.jumlah_tersedia := old.jumlah_tersedia;
       end if;
     else
       raise exception 'Forbidden: role tidak berwenang memperbarui inventaris';
@@ -1023,6 +1026,7 @@ begin
       sum((elem ->> 'quantity')::integer) as total_qty
     from jsonb_array_elements(p_items) as elem
     group by (elem ->> 'inventory_item_id')::uuid
+    order by (elem ->> 'inventory_item_id')::uuid
   loop
     if v_item.total_qty is null or v_item.total_qty <= 0 then
       raise exception 'Jumlah barang yang dipinjam harus lebih dari 0';
@@ -1114,6 +1118,7 @@ begin
       from public.loan_items li
       join public.inventory_items ii on ii.id = li.inventory_item_id
       where li.loan_id = p_loan_id
+      order by li.inventory_item_id
       for update of ii
     loop
       if v_item.jumlah_tersedia < v_item.quantity then
@@ -1286,7 +1291,7 @@ $$;
 revoke all on function public.transition_sop_status(uuid, public.sop_action, text, date) from public, anon;
 grant execute on function public.transition_sop_status(uuid, public.sop_action, text, date) to authenticated;
 
--- 29. Secure First Super Admin Bootstrap (SQL Editor / Service Role only, atomic lock, once ever, audited)
+-- 29. Secure First Super Admin Bootstrap (SQL Editor postgres / Service Role only, atomic lock, once ever, audited)
 create or replace function public.bootstrap_first_super_admin(target_email text)
 returns uuid
 language plpgsql
@@ -1294,11 +1299,18 @@ security definer
 set search_path = ''
 as $$
 declare
+  v_email text := lower(trim(coalesce(target_email, '')));
+  v_jwt_role text := coalesce(current_setting('request.jwt.claim.role', true), '');
   v_existing_count integer;
   v_user_id uuid;
+  v_full_name text;
 begin
-  if auth.uid() is not null then
-    raise exception 'Bootstrap Super Admin hanya dapat dijalankan melalui SQL Editor / service role';
+  if auth.uid() is not null or v_jwt_role in ('anon', 'authenticated') then
+    raise exception 'Bootstrap Super Admin hanya dapat dijalankan melalui SQL Editor (role postgres) atau service_role server';
+  end if;
+
+  if v_email = '' then
+    raise exception 'Email target wajib diisi';
   end if;
 
   perform pg_advisory_xact_lock(hashtext('simlab_bootstrap_first_super_admin'));
@@ -1309,23 +1321,36 @@ begin
     raise exception 'Super Admin sudah pernah dibuat; bootstrap satu kali telah selesai';
   end if;
 
-  select id into v_user_id from auth.users where lower(email) = lower(trim(target_email)) limit 1;
+  select
+    u.id,
+    coalesce(nullif(trim(u.raw_user_meta_data ->> 'full_name'), ''), split_part(v_email, '@', 1))
+  into v_user_id, v_full_name
+  from auth.users u
+  where lower(u.email) = v_email
+    and u.deleted_at is null
+  limit 1;
+
   if v_user_id is null then
-    raise exception 'Akun auth.users dengan email % belum dibuat', target_email;
+    raise exception 'Akun aktif auth.users dengan email % belum dibuat', v_email;
   end if;
 
   insert into public.profiles (id, full_name, email, role, is_active)
-  values (v_user_id, split_part(target_email, '@', 1), lower(trim(target_email)), 'super_admin', true)
+  values (v_user_id, v_full_name, v_email, 'super_admin', true)
   on conflict (id) do update set role = 'super_admin', is_active = true;
 
-  insert into public.audit_logs (actor_id, actor_role, action, entity_table, entity_id, summary)
+  insert into public.audit_logs (actor_id, actor_role, action, entity_table, entity_id, summary, metadata)
   values (
-    v_user_id,
-    'super_admin',
+    null,
+    case when v_jwt_role = 'service_role' then 'service_role' else 'sql_editor_admin' end,
     'BOOTSTRAP_SUPER_ADMIN',
     'profiles',
     v_user_id,
-    format('Bootstrap Super Admin pertama untuk %s', lower(trim(target_email)))
+    format('Bootstrap Super Admin pertama untuk %s', v_email),
+    jsonb_build_object(
+      'target_user_id', v_user_id,
+      'target_email', v_email,
+      'invoked_by_db_user', session_user
+    )
   );
 
   return v_user_id;
@@ -1333,6 +1358,7 @@ end;
 $$;
 
 revoke all on function public.bootstrap_first_super_admin(text) from public, anon, authenticated;
+grant execute on function public.bootstrap_first_super_admin(text) to service_role;
 
 -- 30. Storage Buckets & Policies (sop-pdfs remains private; published SOPs downloaded via Edge Function or authenticated policy)
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)

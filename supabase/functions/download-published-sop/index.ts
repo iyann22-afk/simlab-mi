@@ -7,6 +7,15 @@ const corsHeaders = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 };
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+function isSafeStoragePath(path: string): boolean {
+  if (!path || path.startsWith('/') || path.includes('..') || path.includes('\\')) {
+    return false;
+  }
+  return true;
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders });
@@ -24,8 +33,8 @@ Deno.serve(async (req) => {
 
     const body = await req.json().catch(() => ({}));
     const sopId = typeof body?.sopId === 'string' ? body.sopId.trim() : '';
-    if (!sopId) {
-      return new Response(JSON.stringify({ error: 'sopId wajib diisi' }), {
+    if (!sopId || !UUID_RE.test(sopId)) {
+      return new Response(JSON.stringify({ error: 'sopId harus berupa UUID yang valid' }), {
         status: 400,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       });
@@ -45,9 +54,9 @@ Deno.serve(async (req) => {
       });
     }
 
-    if (doc.status !== 'diterbitkan' || !doc.pdf_path) {
+    if (doc.status !== 'diterbitkan' || !doc.pdf_path || !isSafeStoragePath(doc.pdf_path)) {
       return new Response(
-        JSON.stringify({ error: 'Dokumen SOP belum diterbitkan atau tidak memiliki file PDF' }),
+        JSON.stringify({ error: 'Dokumen SOP belum diterbitkan atau tidak memiliki file PDF yang valid' }),
         {
           status: 403,
           headers: { ...corsHeaders, 'Content-Type': 'application/json' },

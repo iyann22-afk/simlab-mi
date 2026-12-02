@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import schemaSql from '../../../supabase/migrations/202612020001_initial_schema.sql?raw';
 import securitySql from '../../../supabase/migrations/202612020002_rls_and_security.sql?raw';
+import edgeSopFn from '../../../supabase/functions/download-published-sop/index.ts?raw';
 
 describe('SQL Security & RLS Regression Assertions (Findings 1-9, 12)', () => {
   it('Finding 1: revokes PUBLIC/anon execute on privileged RPCs and avoids NULL-unsafe NOT IN', () => {
@@ -39,19 +40,25 @@ describe('SQL Security & RLS Regression Assertions (Findings 1-9, 12)', () => {
     expect(securitySql).toContain('create or replace function public.get_room_busy_slots');
   });
 
-  it('Finding 6: enforces inventory delta adjustment and restricts teknisi columns in DB trigger', () => {
+  it('Finding 6: enforces inventory delta adjustment, locks jumlah_tersedia, and restricts teknisi columns in DB trigger', () => {
     expect(securitySql).toContain('trg_inventory_guard_update');
     expect(securitySql).toContain("v_role = 'teknisi'");
+    expect(securitySql).toContain('new.jumlah_tersedia := old.jumlah_tersedia;');
   });
 
-  it('Finding 7: hardens bootstrap_first_super_admin with advisory lock, all-record check, and audit log', () => {
+  it('Finding 7: hardens bootstrap_first_super_admin with advisory lock, all-record check, JWT claim guard, service_role grant, and audit log', () => {
     expect(securitySql).toContain("pg_advisory_xact_lock(hashtext('simlab_bootstrap_first_super_admin'))");
     expect(securitySql).toContain("from public.profiles where role = 'super_admin';");
     expect(securitySql).toContain("'BOOTSTRAP_SUPER_ADMIN'");
+    expect(securitySql).toContain("v_jwt_role in ('anon', 'authenticated')");
+    expect(securitySql).toContain('u.deleted_at is null');
+    expect(securitySql).toContain('grant execute on function public.bootstrap_first_super_admin(text) to service_role;');
   });
 
-  it('Finding 8 & 9 & 12: keeps sop-pdfs private, adds lower(kode_inventaris) index, and counts total_confirmed_software', () => {
+  it('Finding 8 & 9 & 12: keeps sop-pdfs private, validates Edge Function UUID/path, adds lower(kode_inventaris) index, and counts total_confirmed_software', () => {
     expect(securitySql).toContain("('sop-pdfs', 'sop-pdfs', false");
+    expect(edgeSopFn).toContain('UUID_RE.test(sopId)');
+    expect(edgeSopFn).toContain('isSafeStoragePath(doc.pdf_path)');
     expect(schemaSql).toContain('idx_inventory_items_kode_lower');
     expect(securitySql).toContain('total_confirmed_software');
   });
