@@ -25,6 +25,7 @@ export interface PublicLabSummary {
   recorded_computers: number;
   good_computers: number;
   software_count: number;
+  total_confirmed_software: number;
 }
 
 export async function fetchPublicLaboratories(): Promise<Laboratory[]> {
@@ -56,17 +57,36 @@ export async function fetchPublicOrganization(): Promise<OrganizationMember[]> {
   return (data ?? []) as OrganizationMember[];
 }
 
-export async function fetchPublicSchedules(limit = 30): Promise<ScheduleItem[]> {
+export async function fetchPublicSchedules(limit = 30, upcomingOnly = false): Promise<ScheduleItem[]> {
   if (!supabase) return [];
-  const { data, error } = await supabase
+  let query = supabase
     .from('schedules')
     .select('*, laboratory:laboratories(id, code, name)')
-    .neq('status', 'dibatalkan')
+    .neq('status', 'dibatalkan');
+  if (upcomingOnly) {
+    query = query.gte('schedule_date', new Date().toISOString().slice(0, 10));
+  }
+  const { data, error } = await query
     .order('schedule_date', { ascending: true })
     .order('start_time', { ascending: true })
     .limit(limit);
   if (error) throw error;
   return (data ?? []) as ScheduleItem[];
+}
+
+export async function requestPublishedSopDownload(sopId: string): Promise<string> {
+  if (!supabase) {
+    throw new Error('Supabase belum terhubung.');
+  }
+  const { data, error } = await supabase.functions.invoke('download-published-sop', {
+    body: { sopId },
+  });
+  if (error) throw error;
+  const signedUrl = (data as { signedUrl?: string } | null)?.signedUrl;
+  if (!signedUrl) {
+    throw new Error('Tautan unduhan PDF SOP tidak tersedia.');
+  }
+  return signedUrl;
 }
 
 export async function fetchPublicAnnouncements(limit = 20): Promise<Announcement[]> {

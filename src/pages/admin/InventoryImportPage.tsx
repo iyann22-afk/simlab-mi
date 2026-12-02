@@ -15,7 +15,10 @@ import {
   type ParsedImportRow,
 } from '../../utils/importParser';
 import { CONDITION_LABELS, formatDateTimeId } from '../../utils/format';
-import { EmptyState } from '../../components/common/StateViews';
+import { EmptyState, ErrorState } from '../../components/common/StateViews';
+
+const MAX_IMPORT_BYTES = 5 * 1024 * 1024;
+const ALLOWED_EXTS = new Set(['xlsx', 'xls', 'csv']);
 
 interface ImportBatch {
   id: string;
@@ -46,15 +49,18 @@ export function InventoryImportPage() {
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [batches, setBatches] = useState<ImportBatch[]>([]);
+  const [batchError, setBatchError] = useState<string | null>(null);
 
   const loadBatches = async () => {
     if (!supabase) return;
-    const { data } = await supabase
+    setBatchError(null);
+    const { data, error: err } = await supabase
       .from('inventory_import_batches')
       .select('*')
       .order('created_at', { ascending: false })
       .limit(10);
-    setBatches((data ?? []) as ImportBatch[]);
+    if (err) setBatchError(err.message);
+    else setBatches((data ?? []) as ImportBatch[]);
   };
 
   useEffect(() => {
@@ -66,9 +72,20 @@ export function InventoryImportPage() {
     if (!file) return;
     setError(null);
     setSubmitReport(null);
+
+    const ext = file.name.split('.').pop()?.toLowerCase() ?? '';
+    if (!ALLOWED_EXTS.has(ext)) {
+      setError('Tipe file tidak didukung. Gunakan file .xlsx, .xls, atau .csv.');
+      return;
+    }
+    if (file.size === 0 || file.size > MAX_IMPORT_BYTES) {
+      setError('Ukuran file harus antara 1 byte hingga 5 MB.');
+      return;
+    }
+
     setParsing(true);
     setFileName(file.name);
-    setFileType(file.name.split('.').pop()?.toLowerCase() ?? 'xlsx');
+    setFileType(ext);
 
     try {
       const existingCodes = new Set<string>();
@@ -76,11 +93,14 @@ export function InventoryImportPage() {
 
       if (supabase) {
         const [codeRes, catRes] = await Promise.all([
-          supabase.from('inventory_items').select('kode_inventaris'),
+          supabase.rpc('get_existing_inventory_codes'),
           supabase.from('inventory_categories').select('name'),
         ]);
+        if (codeRes.error) throw codeRes.error;
+        if (catRes.error) throw catRes.error;
+
         if (codeRes.data) {
-          for (const row of codeRes.data) {
+          for (const row of codeRes.data as Array<{ kode_inventaris: string }>) {
             existingCodes.add(String(row.kode_inventaris).trim().toUpperCase());
           }
         }
@@ -175,7 +195,7 @@ export function InventoryImportPage() {
         <div>
           <h1 className="font-display text-2xl font-bold text-white">Import Excel &amp; CSV Inventaris</h1>
           <p className="text-xs text-slate-400">
-            Data tidak langsung masuk saat diunggah — lakukan preview, cek duplikat, dan konfirmasi transaksi.
+            Validasi struktur, deteksi duplikat case-insensitive penuh, dan konfirmasi transaksi database.
           </p>
         </div>
 
@@ -199,13 +219,12 @@ export function InventoryImportPage() {
         </div>
       </div>
 
-      {/* Step 2-3: Upload */}
       <div className="surface-admin rounded-2xl p-6">
         <label className="flex cursor-pointer flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed border-slate-700 bg-slate-900/40 p-8 text-center transition hover:border-cyan-400/60">
           <Upload className="h-8 w-8 text-cyan-400" />
           <div>
             <p className="font-display text-sm font-semibold text-white">
-              {fileName ? `File dipilih: ${fileName}` : 'Pilih atau seret file .xlsx, .xls, atau .csv'}
+              {fileName ? `File dipilih: ${fileName}` : 'Pilih atau seret file .xlsx, .xls, atau .csv (maks. 5 MB)'}
             </p>
             <p className="mt-1 text-xs text-slate-400">
               Kolom wajib: kode_inventaris, nama_barang, kategori, ruangan (SW1/SW2), jumlah, kondisi
@@ -214,6 +233,7 @@ export function InventoryImportPage() {
           <input
             type="file"
             accept=".xlsx,.xls,.csv"
+            aria-label="Unggah file spreadsheet inventaris"
             onChange={handleFileUpload}
             className="hidden"
           />
@@ -228,7 +248,6 @@ export function InventoryImportPage() {
         ) : null}
       </div>
 
-      {/* Step 5-12: Validation Summary & Preview */}
       {parseResult ? (
         <div className="space-y-4">
           {parseResult.missingHeaders.length > 0 ? (
@@ -240,7 +259,7 @@ export function InventoryImportPage() {
             </div>
           ) : (
             <>
-              <div className="grid gap-3 sm:grid-cols-4 text-xs">
+              <div className="grid gap-3 text-xs sm:grid-cols-4">
                 <div className="surface-admin rounded-xl p-4">
                   <span className="text-slate-400">Total Baris</span>
                   <p className="mt-1 font-display text-xl font-bold text-white">{rows.length}</p>
@@ -317,6 +336,7 @@ export function InventoryImportPage() {
                           <td className="px-3 py-2">
                             <input
                               type="checkbox"
+                              aria-label={`Pilih baris ${r.rowNumber}`}
                               disabled={r.status === 'error'}
                               checked={r.selected}
                               onChange={() => toggleRowSelection(r.rowNumber)}
@@ -351,10 +371,11 @@ export function InventoryImportPage() {
         </div>
       ) : null}
 
-      {/* Riwayat Import */}
       <div className="space-y-3">
         <h2 className="font-display text-lg font-bold text-white">Riwayat Import</h2>
-        {batches.length === 0 ? (
+        {batchError ? (
+          <ErrorState message={batchError} onRetry={loadBatches} />
+        ) : batches.length === 0 ? (
           <EmptyState title="Belum Ada Riwayat Import" description="Riwayat import massal akan tercatat di sini." />
         ) : (
           <div className="surface-admin overflow-x-auto rounded-2xl">

@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Monitor, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { Monitor, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useLabFilter } from '../../contexts/LabFilterContext';
 import { supabase } from '../../lib/supabase';
@@ -7,6 +7,7 @@ import { recordAuditLog } from '../../services/audit';
 import type { ComputerSpec, ComputerStatus } from '../../types/database';
 import { COMPUTER_STATUS_LABELS, formatDateTimeId, getStatusBadgeClass } from '../../utils/format';
 import { EmptyState, ErrorState, LoadingState } from '../../components/common/StateViews';
+import { ActionReasonDialog, ModalDialog } from '../../components/common/ModalDialog';
 
 const EMPTY_FORM = {
   laboratory_id: '',
@@ -36,6 +37,7 @@ export function ComputersPage() {
   const [form, setForm] = useState(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<ComputerSpec | null>(null);
 
   const load = async () => {
     if (!supabase) {
@@ -146,11 +148,11 @@ export function ComputersPage() {
     }
   };
 
-  const handleDelete = async (comp: ComputerSpec) => {
-    if (!supabase || !window.confirm(`Hapus workstation ${comp.kode_komputer}?`)) return;
-    const { error: err } = await supabase.from('computer_specs').delete().eq('id', comp.id);
-    if (err) setError(err.message);
-    else await load();
+  const confirmDelete = async () => {
+    if (!supabase || !deleteTarget) return;
+    const { error: err } = await supabase.from('computer_specs').delete().eq('id', deleteTarget.id);
+    if (err) throw new Error(err.message);
+    await load();
   };
 
   return (
@@ -240,7 +242,8 @@ export function ComputersPage() {
                               </button>
                               <button
                                 type="button"
-                                onClick={() => handleDelete(comp)}
+                                aria-label={`Hapus workstation ${comp.kode_komputer}`}
+                                onClick={() => setDeleteTarget(comp)}
                                 className="rounded p-1 text-rose-300 hover:bg-slate-800"
                               >
                                 <Trash2 className="h-3.5 w-3.5" />
@@ -257,23 +260,18 @@ export function ComputersPage() {
         </div>
       )}
 
-      {modalOpen ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
-          <div className="surface-admin max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl p-6 text-xs">
-            <div className="mb-4 flex items-center justify-between border-b border-slate-800 pb-3">
-              <h2 className="font-display text-lg font-bold text-white">
-                {editingId ? 'Edit Workstation' : 'Tambah Workstation'}
-              </h2>
-              <button type="button" onClick={() => setModalOpen(false)} className="text-slate-400">
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-            {formError ? (
-              <div className="mb-3 rounded-xl border border-rose-500/40 bg-rose-950/30 p-3 text-rose-200">
-                {formError}
-              </div>
-            ) : null}
-            <form onSubmit={handleSubmit} className="grid gap-3 sm:grid-cols-2">
+      <ModalDialog
+        open={modalOpen}
+        title={editingId ? 'Edit Workstation' : 'Tambah Workstation'}
+        onClose={() => setModalOpen(false)}
+        maxWidthClass="max-w-xl"
+      >
+        {formError ? (
+          <div className="mb-3 rounded-xl border border-rose-500/40 bg-rose-950/30 p-3 text-rose-200">
+            {formError}
+          </div>
+        ) : null}
+        <form onSubmit={handleSubmit} className="grid gap-3 sm:grid-cols-2">
               <label className="space-y-1">
                 <span>Laboratorium *</span>
                 <select
@@ -396,10 +394,18 @@ export function ComputersPage() {
                   {saving ? 'Menyimpan...' : 'Simpan'}
                 </button>
               </div>
-            </form>
-          </div>
-        </div>
-      ) : null}
+        </form>
+      </ModalDialog>
+
+      <ActionReasonDialog
+        open={Boolean(deleteTarget)}
+        title="Hapus Workstation?"
+        description={deleteTarget ? `Workstation ${deleteTarget.kode_komputer} akan dihapus.` : undefined}
+        danger
+        confirmLabel="Hapus"
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={confirmDelete}
+      />
     </div>
   );
 }

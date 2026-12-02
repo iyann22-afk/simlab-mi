@@ -265,6 +265,9 @@ create table public.inventory_import_rows (
 );
 
 -- 4. TRANSAKSI
+create sequence if not exists public.loan_code_seq start 1001;
+create sequence if not exists public.booking_code_seq start 1001;
+
 create table public.loans (
   id uuid primary key default gen_random_uuid(),
   loan_code text not null unique,
@@ -510,6 +513,7 @@ create table public.notifications (
 );
 
 -- 9. Indexes
+create unique index idx_inventory_items_kode_lower on public.inventory_items (lower(kode_inventaris));
 create index idx_inventory_items_lab_cond on public.inventory_items(laboratory_id, kondisi);
 create index idx_inventory_items_cat on public.inventory_items(category_id);
 create index idx_computer_specs_lab_status on public.computer_specs(laboratory_id, status);

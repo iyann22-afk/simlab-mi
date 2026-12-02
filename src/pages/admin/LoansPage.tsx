@@ -5,13 +5,17 @@ import { useLabFilter } from '../../contexts/LabFilterContext';
 import { supabase } from '../../lib/supabase';
 import type { InventoryItem, Loan, LoanStatus } from '../../types/database';
 import { formatDateId, getStatusBadgeClass, LOAN_STATUS_LABELS } from '../../utils/format';
-import { isLoanOverdue, validateLoanRequest } from '../../utils/loanValidation';
+import {
+  canTransitionLoanStatus,
+  isLoanOverdue,
+  validateLoanRequest,
+} from '../../utils/loanValidation';
 import { EmptyState, ErrorState, LoadingState } from '../../components/common/StateViews';
+import { ActionReasonDialog, ModalDialog } from '../../components/common/ModalDialog';
 
 export function LoansPage({ mode = 'peminjaman' }: { mode?: 'peminjaman' | 'pengembalian' }) {
-  const { profile, can } = useAuth();
+  const { profile, role } = useAuth();
   const { selectedLab, laboratories, getLabIdByCode } = useLabFilter();
-  const canProcess = can('loans.process');
 
   const [loans, setLoans] = useState<Loan[]>([]);
   const [borrowableItems, setBorrowableItems] = useState<InventoryItem[]>([]);
@@ -27,6 +31,11 @@ export function LoansPage({ mode = 'peminjaman' }: { mode?: 'peminjaman' | 'peng
   const [purpose, setPurpose] = useState('');
   const [formErrors, setFormErrors] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
+
+  const [pendingAction, setPendingAction] = useState<{
+    loan: Loan;
+    nextStatus: LoanStatus;
+  } | null>(null);
 
   const load = async () => {
     if (!supabase) {
@@ -55,6 +64,7 @@ export function LoansPage({ mode = 'peminjaman' }: { mode?: 'peminjaman' | 'peng
           .from('inventory_items')
           .select('*, laboratory:laboratories(id, code, name)')
           .eq('is_borrowable', true)
+          .eq('kondisi', 'baik')
           .gt('jumlah_tersedia', 0)
           .order('nama_barang', { ascending: true }),
       ]);
@@ -99,6 +109,8 @@ export function LoansPage({ mode = 'peminjaman' }: { mode?: 'peminjaman' | 'peng
               nama_barang: itemObj.nama_barang,
               requested_quantity: quantity,
               available_quantity: itemObj.jumlah_tersedia,
+              is_borrowable: itemObj.is_borrowable,
+              kondisi: itemObj.kondisi,
             },
           ]
         : []
@@ -112,29 +124,14 @@ export function LoansPage({ mode = 'peminjaman' }: { mode?: 'peminjaman' | 'peng
     setSaving(true);
     setFormErrors([]);
     try {
-      const loanCode = `PJM-${Date.now().toString().slice(-6)}`;
-      const { data: createdLoan, error: loanErr } = await supabase
-        .from('loans')
-        .insert({
-          loan_code: loanCode,
-          borrower_id: profile.id,
-          laboratory_id: itemObj?.laboratory_id ?? labId,
-          purpose: purpose.trim(),
-          loan_date: loanDate,
-          planned_return_date: plannedReturnDate,
-          status: 'menunggu',
-        })
-        .select('id')
-        .single();
-      if (loanErr) throw loanErr;
-
-      const { error: itemErr } = await supabase.from('loan_items').insert({
-        loan_id: createdLoan.id,
-        inventory_item_id: itemObj!.id,
-        quantity,
-        condition_before: itemObj!.kondisi,
+      const { error: rpcErr } = await supabase.rpc('create_loan_request', {
+        p_laboratory_id: itemObj!.laboratory_id,
+        p_purpose: purpose.trim(),
+        p_loan_date: loanDate,
+        p_planned_return_date: plannedReturnDate,
+        p_items: [{ inventory_item_id: itemObj!.id, quantity }],
       });
-      if (itemErr) throw itemErr;
+      if (rpcErr) throw rpcErr;
 
       setModalOpen(false);
       await load();
@@ -145,22 +142,17 @@ export function LoansPage({ mode = 'peminjaman' }: { mode?: 'peminjaman' | 'peng
     }
   };
 
-  const handleTransition = async (loanId: string, nextStatus: LoanStatus) => {
-    if (!supabase) return;
-    let note: string | null = null;
-    if (nextStatus === 'ditolak') {
-      note = window.prompt('Alasan penolakan peminjaman:');
-      if (note === null) return;
-    } else if (nextStatus === 'dikembalikan') {
-      note = window.prompt('Catatan kondisi barang setelah dikembalikan:', 'Kondisi baik') ?? 'Kondisi baik';
-    }
+  const confirmTransition = async (note: string) => {
+    if (!supabase || !pendingAction) return;
+    const { loan, nextStatus } = pendingAction;
     const { error: rpcErr } = await supabase.rpc('transition_loan_status', {
-      p_loan_id: loanId,
+      p_loan_id: loan.id,
       p_next_status: nextStatus,
-      p_note: note,
+      p_note: note || null,
+      p_condition_after: nextStatus === 'dikembalikan' ? note || 'Baik' : null,
     });
-    if (rpcErr) setError(rpcErr.message);
-    else await load();
+    if (rpcErr) throw new Error(rpcErr.message);
+    await load();
   };
 
   const filteredItemsForLab = borrowableItems.filter((i) => !labId || i.laboratory_id === labId);
@@ -173,7 +165,7 @@ export function LoansPage({ mode = 'peminjaman' }: { mode?: 'peminjaman' | 'peng
             {mode === 'pengembalian' ? 'Pengembalian & Pemeriksaan Aset' : 'Sistem Peminjaman Barang'}
           </h1>
           <p className="text-xs text-slate-400">
-            Stok diverifikasi otomatis di frontend dan dikunci secara transaksional di PostgreSQL.
+            Pengajuan dan perubahan status diproses atomik di PostgreSQL dengan penguncian stok.
           </p>
         </div>
 
@@ -219,188 +211,210 @@ export function LoansPage({ mode = 'peminjaman' }: { mode?: 'peminjaman' | 'peng
                     Peminjam: {loan.borrower?.full_name ?? '—'} · Pinjam {formatDateId(loan.loan_date)} → Rencana Kembali{' '}
                     {formatDateId(loan.planned_return_date)}
                   </p>
+                  {loan.rejection_reason ? (
+                    <p className="text-rose-300">Alasan penolakan: {loan.rejection_reason}</p>
+                  ) : null}
                   <div className="flex flex-wrap gap-2 pt-1">
                     {(loan.items ?? []).map((li) => (
                       <span key={li.id} className="rounded border border-slate-700 bg-slate-900 px-2 py-0.5 text-[11px] text-slate-200">
                         {li.inventory_item?.nama_barang} × {li.quantity} {li.inventory_item?.satuan}
+                        {li.condition_after ? ` (kembali: ${li.condition_after})` : ''}
                       </span>
                     ))}
                   </div>
                 </div>
 
-                {canProcess ? (
-                  <div className="flex flex-wrap gap-2">
-                    {loan.status === 'menunggu' ? (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => handleTransition(loan.id, 'disetujui')}
-                          className="inline-flex items-center gap-1 rounded-lg bg-emerald-500/20 px-3 py-1.5 font-semibold text-emerald-300 hover:bg-emerald-500/30"
-                        >
-                          <Check className="h-3.5 w-3.5" /> Setujui
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleTransition(loan.id, 'ditolak')}
-                          className="inline-flex items-center gap-1 rounded-lg bg-rose-500/20 px-3 py-1.5 font-semibold text-rose-300 hover:bg-rose-500/30"
-                        >
-                          <X className="h-3.5 w-3.5" /> Tolak
-                        </button>
-                      </>
-                    ) : null}
-                    {loan.status === 'disetujui' ? (
-                      <button
-                        type="button"
-                        onClick={() => handleTransition(loan.id, 'dipinjam')}
-                        className="rounded-lg bg-cyan-400 px-3 py-1.5 font-semibold text-slate-950 hover:bg-cyan-300"
-                      >
-                        Serahkan Barang
-                      </button>
-                    ) : null}
-                    {loan.status === 'dipinjam' || loan.status === 'terlambat' ? (
-                      <button
-                        type="button"
-                        onClick={() => handleTransition(loan.id, 'dikembalikan')}
-                        className="inline-flex items-center gap-1 rounded-lg bg-teal-400 px-3 py-1.5 font-semibold text-slate-950 hover:bg-teal-300"
-                      >
-                        <RotateCcw className="h-3.5 w-3.5" /> Proses Pengembalian
-                      </button>
-                    ) : null}
-                  </div>
-                ) : null}
+                <div className="flex flex-wrap gap-2">
+                  {canTransitionLoanStatus(loan.status, 'disetujui', role) ? (
+                    <button
+                      type="button"
+                      onClick={() => setPendingAction({ loan, nextStatus: 'disetujui' })}
+                      className="inline-flex items-center gap-1 rounded-lg bg-emerald-500/20 px-3 py-1.5 font-semibold text-emerald-300 hover:bg-emerald-500/30"
+                    >
+                      <Check className="h-3.5 w-3.5" /> Setujui
+                    </button>
+                  ) : null}
+                  {canTransitionLoanStatus(loan.status, 'ditolak', role) ? (
+                    <button
+                      type="button"
+                      onClick={() => setPendingAction({ loan, nextStatus: 'ditolak' })}
+                      className="inline-flex items-center gap-1 rounded-lg bg-rose-500/20 px-3 py-1.5 font-semibold text-rose-300 hover:bg-rose-500/30"
+                    >
+                      <X className="h-3.5 w-3.5" /> Tolak
+                    </button>
+                  ) : null}
+                  {canTransitionLoanStatus(loan.status, 'dipinjam', role) ? (
+                    <button
+                      type="button"
+                      onClick={() => setPendingAction({ loan, nextStatus: 'dipinjam' })}
+                      className="rounded-lg bg-cyan-400 px-3 py-1.5 font-semibold text-slate-950 hover:bg-cyan-300"
+                    >
+                      Serahkan Barang
+                    </button>
+                  ) : null}
+                  {canTransitionLoanStatus(loan.status, 'dikembalikan', role) ? (
+                    <button
+                      type="button"
+                      onClick={() => setPendingAction({ loan, nextStatus: 'dikembalikan' })}
+                      className="inline-flex items-center gap-1 rounded-lg bg-teal-400 px-3 py-1.5 font-semibold text-slate-950 hover:bg-teal-300"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" /> Proses Pengembalian
+                    </button>
+                  ) : null}
+                </div>
               </div>
             );
           })}
         </div>
       )}
 
-      {modalOpen ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
-          <div className="surface-admin w-full max-w-lg rounded-2xl p-6 text-xs">
-            <div className="mb-4 flex items-center justify-between border-b border-slate-800 pb-3">
-              <h2 className="font-display text-lg font-bold text-white">Ajukan Peminjaman Barang</h2>
-              <button type="button" onClick={() => setModalOpen(false)} className="text-slate-400">
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            {formErrors.length > 0 ? (
-              <div className="mb-3 space-y-1 rounded-xl border border-rose-500/40 bg-rose-950/30 p-3 text-rose-200">
-                {formErrors.map((err, i) => (
-                  <p key={i} className="flex items-center gap-1.5">
-                    <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-rose-400" />
-                    {err}
-                  </p>
-                ))}
-              </div>
-            ) : null}
-
-            <form onSubmit={handleSubmitLoan} className="space-y-3">
-              <label className="block space-y-1">
-                <span>Ruangan / Lokasi Barang</span>
-                <select
-                  value={labId}
-                  onChange={(e) => {
-                    setLabId(e.target.value);
-                    const next = borrowableItems.find((i) => i.laboratory_id === e.target.value);
-                    setSelectedItemId(next?.id ?? '');
-                  }}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white"
-                >
-                  {laboratories.map((lab) => (
-                    <option key={lab.id} value={lab.id}>
-                      {lab.name} ({lab.code})
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <label className="block space-y-1">
-                <span>Barang yang Dipinjam *</span>
-                <select
-                  required
-                  value={selectedItemId}
-                  onChange={(e) => setSelectedItemId(e.target.value)}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white"
-                >
-                  {filteredItemsForLab.length === 0 ? (
-                    <option value="">Tidak ada barang tersedia untuk dipinjam</option>
-                  ) : (
-                    filteredItemsForLab.map((item) => (
-                      <option key={item.id} value={item.id}>
-                        {item.nama_barang} ({item.kode_inventaris}) — Tersedia: {item.jumlah_tersedia} {item.satuan}
-                      </option>
-                    ))
-                  )}
-                </select>
-              </label>
-
-              <div className="grid grid-cols-3 gap-3">
-                <label className="space-y-1">
-                  <span>Jumlah *</span>
-                  <input
-                    type="number"
-                    min={1}
-                    required
-                    value={quantity}
-                    onChange={(e) => setQuantity(Number(e.target.value))}
-                    className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white"
-                  />
-                </label>
-                <label className="space-y-1">
-                  <span>Tgl Pinjam *</span>
-                  <input
-                    type="date"
-                    required
-                    value={loanDate}
-                    onChange={(e) => setLoanDate(e.target.value)}
-                    className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white"
-                  />
-                </label>
-                <label className="space-y-1">
-                  <span>Rencana Kembali *</span>
-                  <input
-                    type="date"
-                    required
-                    value={plannedReturnDate}
-                    onChange={(e) => setPlannedReturnDate(e.target.value)}
-                    className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white"
-                  />
-                </label>
-              </div>
-
-              <label className="block space-y-1">
-                <span>Keperluan Peminjaman *</span>
-                <textarea
-                  required
-                  rows={2}
-                  value={purpose}
-                  onChange={(e) => setPurpose(e.target.value)}
-                  placeholder="Contoh: Praktikum IoT / Penelitian Tugas Akhir"
-                  className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white"
-                />
-              </label>
-
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setModalOpen(false)}
-                  className="rounded-xl border border-slate-700 px-4 py-2 text-slate-300"
-                >
-                  Batal
-                </button>
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="rounded-xl bg-cyan-400 px-4 py-2 font-semibold text-slate-950"
-                >
-                  {saving ? 'Mengajukan...' : 'Kirim Pengajuan'}
-                </button>
-              </div>
-            </form>
+      <ModalDialog open={modalOpen} title="Ajukan Peminjaman Barang" onClose={() => setModalOpen(false)}>
+        {formErrors.length > 0 ? (
+          <div className="mb-3 space-y-1 rounded-xl border border-rose-500/40 bg-rose-950/30 p-3 text-rose-200">
+            {formErrors.map((err, i) => (
+              <p key={i} className="flex items-center gap-1.5">
+                <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-rose-400" />
+                {err}
+              </p>
+            ))}
           </div>
-        </div>
-      ) : null}
+        ) : null}
+
+        <form onSubmit={handleSubmitLoan} className="space-y-3">
+          <label className="block space-y-1">
+            <span>Ruangan / Lokasi Barang</span>
+            <select
+              value={labId}
+              onChange={(e) => {
+                setLabId(e.target.value);
+                const next = borrowableItems.find((i) => i.laboratory_id === e.target.value);
+                setSelectedItemId(next?.id ?? '');
+              }}
+              className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white"
+            >
+              {laboratories.map((lab) => (
+                <option key={lab.id} value={lab.id}>
+                  {lab.name} ({lab.code})
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className="block space-y-1">
+            <span>Barang yang Dipinjam *</span>
+            <select
+              required
+              value={selectedItemId}
+              onChange={(e) => setSelectedItemId(e.target.value)}
+              className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white"
+            >
+              {filteredItemsForLab.length === 0 ? (
+                <option value="">Tidak ada barang tersedia untuk dipinjam</option>
+              ) : (
+                filteredItemsForLab.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.nama_barang} ({item.kode_inventaris}) — Tersedia: {item.jumlah_tersedia} {item.satuan}
+                  </option>
+                ))
+              )}
+            </select>
+          </label>
+
+          <div className="grid grid-cols-3 gap-3">
+            <label className="space-y-1">
+              <span>Jumlah *</span>
+              <input
+                type="number"
+                min={1}
+                required
+                value={quantity}
+                onChange={(e) => setQuantity(Number(e.target.value))}
+                className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white"
+              />
+            </label>
+            <label className="space-y-1">
+              <span>Tgl Pinjam *</span>
+              <input
+                type="date"
+                required
+                value={loanDate}
+                onChange={(e) => setLoanDate(e.target.value)}
+                className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white"
+              />
+            </label>
+            <label className="space-y-1">
+              <span>Rencana Kembali *</span>
+              <input
+                type="date"
+                required
+                value={plannedReturnDate}
+                onChange={(e) => setPlannedReturnDate(e.target.value)}
+                className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white"
+              />
+            </label>
+          </div>
+
+          <label className="block space-y-1">
+            <span>Keperluan Peminjaman *</span>
+            <textarea
+              required
+              rows={2}
+              value={purpose}
+              onChange={(e) => setPurpose(e.target.value)}
+              placeholder="Contoh: Praktikum IoT / Penelitian Tugas Akhir"
+              className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white"
+            />
+          </label>
+
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setModalOpen(false)}
+              className="rounded-xl border border-slate-700 px-4 py-2 text-slate-300"
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              disabled={saving}
+              className="rounded-xl bg-cyan-400 px-4 py-2 font-semibold text-slate-950"
+            >
+              {saving ? 'Mengajukan...' : 'Kirim Pengajuan'}
+            </button>
+          </div>
+        </form>
+      </ModalDialog>
+
+      <ActionReasonDialog
+        open={Boolean(pendingAction)}
+        title={
+          pendingAction
+            ? `${LOAN_STATUS_LABELS[pendingAction.nextStatus]} — ${pendingAction.loan.loan_code}`
+            : 'Konfirmasi Peminjaman'
+        }
+        description={
+          pendingAction?.nextStatus === 'dipinjam'
+            ? 'Stok barang akan dikurangi secara otomatis saat serah terima.'
+            : pendingAction?.nextStatus === 'dikembalikan'
+              ? 'Stok barang akan dikembalikan setelah pemeriksaan kondisi.'
+              : undefined
+        }
+        label={
+          pendingAction?.nextStatus === 'ditolak'
+            ? 'Alasan Penolakan'
+            : pendingAction?.nextStatus === 'dikembalikan'
+              ? 'Kondisi Barang Saat Dikembalikan'
+              : 'Catatan Petugas (Opsional)'
+        }
+        required={
+          pendingAction?.nextStatus === 'ditolak' || pendingAction?.nextStatus === 'dikembalikan'
+        }
+        defaultValue={pendingAction?.nextStatus === 'dikembalikan' ? 'Kondisi baik' : ''}
+        danger={pendingAction?.nextStatus === 'ditolak'}
+        confirmLabel="Simpan Status"
+        onClose={() => setPendingAction(null)}
+        onConfirm={confirmTransition}
+      />
     </div>
   );
 }

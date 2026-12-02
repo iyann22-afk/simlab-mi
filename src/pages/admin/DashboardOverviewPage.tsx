@@ -10,6 +10,7 @@ import {
   ShieldAlert,
   Wrench,
 } from 'lucide-react';
+import { useAuth } from '../../contexts/AuthContext';
 import { useLabFilter } from '../../contexts/LabFilterContext';
 import { supabase } from '../../lib/supabase';
 import type { AuditLog, ScheduleItem } from '../../types/database';
@@ -31,7 +32,11 @@ interface DashboardMetrics {
 }
 
 export function DashboardOverviewPage() {
+  const { can } = useAuth();
   const { selectedLab, laboratories, getLabIdByCode } = useLabFilter();
+  const isStaff = can('inventory.view');
+  const canAudit = can('audit.view');
+
   const [metrics, setMetrics] = useState<DashboardMetrics | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -46,11 +51,8 @@ export function DashboardOverviewPage() {
     try {
       const targetLabId = selectedLab === 'ALL' ? null : getLabIdByCode(selectedLab);
 
-      const invQuery = supabase.from('inventory_items').select('id, laboratory_id, jumlah, kondisi');
-      const compQuery = supabase.from('computer_specs').select('id, laboratory_id, status');
       const loanQuery = supabase.from('loans').select('id, laboratory_id, status');
       const bookingQuery = supabase.from('room_bookings').select('id, laboratory_id, status');
-      const maintQuery = supabase.from('maintenance_records').select('id, laboratory_id, status');
       const helpQuery = supabase.from('helpdesk_tickets').select('id, laboratory_id, status');
       const schedQuery = supabase
         .from('schedules')
@@ -60,42 +62,51 @@ export function DashboardOverviewPage() {
         .order('schedule_date', { ascending: true })
         .order('start_time', { ascending: true })
         .limit(6);
-      const auditQuery = supabase
-        .from('audit_logs')
-        .select('*')
-        .order('created_at', { ascending: false })
-        .limit(8);
 
-      const [invRes, compRes, loanRes, bookRes, maintRes, helpRes, schedRes, auditRes] =
+      const invQuery = isStaff
+        ? supabase.from('inventory_items').select('id, laboratory_id, jumlah, kondisi')
+        : null;
+      const compQuery = isStaff
+        ? supabase.from('computer_specs').select('id, laboratory_id, status')
+        : null;
+      const maintQuery = isStaff
+        ? supabase.from('maintenance_records').select('id, laboratory_id, status')
+        : null;
+      const auditQuery = canAudit
+        ? supabase.from('audit_logs').select('*').order('created_at', { ascending: false }).limit(8)
+        : null;
+
+      const [loanRes, bookRes, helpRes, schedRes, invRes, compRes, maintRes, auditRes] =
         await Promise.all([
-          targetLabId ? invQuery.eq('laboratory_id', targetLabId) : invQuery,
-          targetLabId ? compQuery.eq('laboratory_id', targetLabId) : compQuery,
           targetLabId ? loanQuery.eq('laboratory_id', targetLabId) : loanQuery,
           targetLabId ? bookingQuery.eq('laboratory_id', targetLabId) : bookingQuery,
-          targetLabId ? maintQuery.eq('laboratory_id', targetLabId) : maintQuery,
           targetLabId ? helpQuery.eq('laboratory_id', targetLabId) : helpQuery,
           targetLabId ? schedQuery.eq('laboratory_id', targetLabId) : schedQuery,
-          auditQuery,
+          invQuery ? (targetLabId ? invQuery.eq('laboratory_id', targetLabId) : invQuery) : Promise.resolve(null),
+          compQuery ? (targetLabId ? compQuery.eq('laboratory_id', targetLabId) : compQuery) : Promise.resolve(null),
+          maintQuery ? (targetLabId ? maintQuery.eq('laboratory_id', targetLabId) : maintQuery) : Promise.resolve(null),
+          auditQuery ?? Promise.resolve(null),
         ]);
 
-      if (invRes.error) throw invRes.error;
-      if (compRes.error) throw compRes.error;
+      for (const res of [loanRes, bookRes, helpRes, schedRes, invRes, compRes, maintRes, auditRes]) {
+        if (res && res.error) throw res.error;
+      }
 
-      const invRows = invRes.data ?? [];
-      const compRows = compRes.data ?? [];
+      const invRows = invRes?.data ?? [];
+      const compRows = compRes?.data ?? [];
       const loanRows = loanRes.data ?? [];
       const bookRows = bookRes.data ?? [];
-      const maintRows = maintRes.data ?? [];
+      const maintRows = maintRes?.data ?? [];
       const helpRows = helpRes.data ?? [];
 
       const totalInventoryUnits = invRows.reduce((sum, r) => sum + Number(r.jumlah || 0), 0);
       const totalComputers = compRows.length;
-      const goodDevices =
-        invRows.filter((r) => r.kondisi === 'baik').reduce((s, r) => s + Number(r.jumlah || 0), 0);
-      const damagedDevices =
-        invRows
-          .filter((r) => r.kondisi === 'rusak_ringan' || r.kondisi === 'rusak_berat')
-          .reduce((s, r) => s + Number(r.jumlah || 0), 0);
+      const goodDevices = invRows
+        .filter((r) => r.kondisi === 'baik')
+        .reduce((s, r) => s + Number(r.jumlah || 0), 0);
+      const damagedDevices = invRows
+        .filter((r) => r.kondisi === 'rusak_ringan' || r.kondisi === 'rusak_berat')
+        .reduce((s, r) => s + Number(r.jumlah || 0), 0);
 
       const activeLoans = loanRows.filter((l) => l.status === 'dipinjam' || l.status === 'terlambat').length;
       const pendingRequests =
@@ -130,7 +141,7 @@ export function DashboardOverviewPage() {
         openHelpdesk,
         roomComparison,
         upcomingSchedules: (schedRes.data ?? []) as ScheduleItem[],
-        recentActivities: (auditRes.data ?? []) as AuditLog[],
+        recentActivities: (auditRes?.data ?? []) as AuditLog[],
       });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal memuat ringkasan dashboard');
@@ -141,7 +152,7 @@ export function DashboardOverviewPage() {
 
   useEffect(() => {
     void load();
-  }, [selectedLab, laboratories.length]);
+  }, [selectedLab, laboratories.length, isStaff, canAudit]);
 
   if (!supabase) {
     return (
@@ -156,16 +167,23 @@ export function DashboardOverviewPage() {
   if (error) return <ErrorState message={error} onRetry={load} />;
   if (!metrics) return null;
 
-  const cards = [
-    { label: 'Total Inventaris', value: metrics.totalInventoryUnits, icon: Package, accent: 'text-cyan-300' },
-    { label: 'Total Komputer', value: metrics.totalComputers, icon: Monitor, accent: 'text-sky-300' },
-    { label: 'Perangkat Baik', value: metrics.goodDevices, icon: Activity, accent: 'text-emerald-300' },
-    { label: 'Perangkat Rusak', value: metrics.damagedDevices, icon: AlertTriangle, accent: 'text-rose-300' },
-    { label: 'Peminjaman Aktif', value: metrics.activeLoans, icon: ClipboardList, accent: 'text-cyan-300' },
-    { label: 'Pengajuan Menunggu', value: metrics.pendingRequests, icon: ShieldAlert, accent: 'text-amber-300' },
-    { label: 'Maintenance Aktif', value: metrics.activeMaintenance, icon: Wrench, accent: 'text-teal-300' },
-    { label: 'Laporan Kerusakan', value: metrics.openHelpdesk, icon: AlertTriangle, accent: 'text-rose-300' },
-  ];
+  const cards = isStaff
+    ? [
+        { label: 'Total Inventaris', value: metrics.totalInventoryUnits, icon: Package, accent: 'text-cyan-300' },
+        { label: 'Total Komputer', value: metrics.totalComputers, icon: Monitor, accent: 'text-sky-300' },
+        { label: 'Perangkat Baik', value: metrics.goodDevices, icon: Activity, accent: 'text-emerald-300' },
+        { label: 'Perangkat Rusak', value: metrics.damagedDevices, icon: AlertTriangle, accent: 'text-rose-300' },
+        { label: 'Peminjaman Aktif', value: metrics.activeLoans, icon: ClipboardList, accent: 'text-cyan-300' },
+        { label: 'Pengajuan Menunggu', value: metrics.pendingRequests, icon: ShieldAlert, accent: 'text-amber-300' },
+        { label: 'Maintenance Aktif', value: metrics.activeMaintenance, icon: Wrench, accent: 'text-teal-300' },
+        { label: 'Laporan Kerusakan', value: metrics.openHelpdesk, icon: AlertTriangle, accent: 'text-rose-300' },
+      ]
+    : [
+        { label: 'Peminjaman Aktif Anda', value: metrics.activeLoans, icon: ClipboardList, accent: 'text-cyan-300' },
+        { label: 'Pengajuan Menunggu', value: metrics.pendingRequests, icon: ShieldAlert, accent: 'text-amber-300' },
+        { label: 'Tiket Kerusakan Aktif', value: metrics.openHelpdesk, icon: AlertTriangle, accent: 'text-rose-300' },
+        { label: 'Jadwal Lab Terdekat', value: metrics.upcomingSchedules.length, icon: Calendar, accent: 'text-teal-300' },
+      ];
 
   return (
     <div className="space-y-6">
@@ -189,33 +207,35 @@ export function DashboardOverviewPage() {
       </div>
 
       <div className="grid gap-6 lg:grid-cols-12">
-        <div className="surface-admin rounded-2xl p-5 lg:col-span-6">
-          <h2 className="font-display text-sm font-bold text-white">
-            Perbandingan Software 1 vs Software 2
-          </h2>
-          <p className="mb-4 text-xs text-slate-400">Jumlah aset, komputer, dan kondisi rusak per ruang</p>
-          <div className="h-64 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={metrics.roomComparison}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
-                <XAxis dataKey="name" stroke="#94a3b8" fontSize={12} />
-                <YAxis stroke="#94a3b8" fontSize={12} allowDecimals={false} />
-                <Tooltip
-                  contentStyle={{
-                    backgroundColor: '#0a1222',
-                    borderColor: '#334155',
-                    fontSize: '12px',
-                  }}
-                />
-                <Bar dataKey="aset" name="Total Aset" fill="#22d3ee" radius={[6, 6, 0, 0]} />
-                <Bar dataKey="komputer" name="Komputer" fill="#14b8a6" radius={[6, 6, 0, 0]} />
-                <Bar dataKey="rusak" name="Rusak" fill="#f43f5e" radius={[6, 6, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
+        {isStaff ? (
+          <div className="surface-admin rounded-2xl p-5 lg:col-span-6">
+            <h2 className="font-display text-sm font-bold text-white">
+              Perbandingan Software 1 vs Software 2
+            </h2>
+            <p className="mb-4 text-xs text-slate-400">Jumlah aset, komputer, dan kondisi rusak per ruang</p>
+            <div className="h-64 w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={metrics.roomComparison}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
+                  <XAxis dataKey="name" stroke="#94a3b8" fontSize={12} />
+                  <YAxis stroke="#94a3b8" fontSize={12} allowDecimals={false} />
+                  <Tooltip
+                    contentStyle={{
+                      backgroundColor: '#0a1222',
+                      borderColor: '#334155',
+                      fontSize: '12px',
+                    }}
+                  />
+                  <Bar dataKey="aset" name="Total Aset" fill="#22d3ee" radius={[6, 6, 0, 0]} />
+                  <Bar dataKey="komputer" name="Komputer" fill="#14b8a6" radius={[6, 6, 0, 0]} />
+                  <Bar dataKey="rusak" name="Rusak" fill="#f43f5e" radius={[6, 6, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
           </div>
-        </div>
+        ) : null}
 
-        <div className="surface-admin rounded-2xl p-5 lg:col-span-6">
+        <div className={`surface-admin rounded-2xl p-5 ${isStaff ? 'lg:col-span-6' : 'lg:col-span-12'}`}>
           <div className="mb-3 flex items-center gap-2">
             <Calendar className="h-4 w-4 text-cyan-400" />
             <h2 className="font-display text-sm font-bold text-white">Jadwal Terdekat</h2>
@@ -246,29 +266,31 @@ export function DashboardOverviewPage() {
         </div>
       </div>
 
-      <div className="surface-admin rounded-2xl p-5">
-        <h2 className="mb-3 font-display text-sm font-bold text-white">Aktivitas Terbaru (Audit Log)</h2>
-        {metrics.recentActivities.length === 0 ? (
-          <p className="text-xs text-slate-400">Belum ada aktivitas tercatat atau role Anda tidak memiliki akses log.</p>
-        ) : (
-          <div className="space-y-2 text-xs">
-            {metrics.recentActivities.map((act) => (
-              <div
-                key={act.id}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800/80 bg-slate-900/40 px-3 py-2"
-              >
-                <div>
-                  <span className="mr-2 rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] text-cyan-300">
-                    {act.action}
-                  </span>
-                  <span className="text-slate-200">{act.summary}</span>
+      {canAudit ? (
+        <div className="surface-admin rounded-2xl p-5">
+          <h2 className="mb-3 font-display text-sm font-bold text-white">Aktivitas Terbaru (Audit Log)</h2>
+          {metrics.recentActivities.length === 0 ? (
+            <p className="text-xs text-slate-400">Belum ada aktivitas tercatat.</p>
+          ) : (
+            <div className="space-y-2 text-xs">
+              {metrics.recentActivities.map((act) => (
+                <div
+                  key={act.id}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800/80 bg-slate-900/40 px-3 py-2"
+                >
+                  <div>
+                    <span className="mr-2 rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] text-cyan-300">
+                      {act.action}
+                    </span>
+                    <span className="text-slate-200">{act.summary}</span>
+                  </div>
+                  <span className="text-[11px] text-slate-400">{formatDateTimeId(act.created_at)}</span>
                 </div>
-                <span className="text-[11px] text-slate-400">{formatDateTimeId(act.created_at)}</span>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
+              ))}
+            </div>
+          )}
+        </div>
+      ) : null}
     </div>
   );
 }

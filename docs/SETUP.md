@@ -20,7 +20,9 @@
    - `supabase/migrations/202612020001_initial_schema.sql`
    - `supabase/migrations/202612020002_rls_and_security.sql`
    - `supabase/seed.sql`
-4. Buat akun Super Admin pertama secara aman:
+4. Deploy Edge Function untuk unduhan PDF SOP resmi secara publik:
+   - `supabase functions deploy download-published-sop`
+5. Buat akun Super Admin pertama secara aman:
    - Buat user melalui Supabase Dashboard → Authentication → Users.
    - Jalankan di SQL Editor:
      ```sql

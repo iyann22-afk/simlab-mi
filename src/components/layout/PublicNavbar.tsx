@@ -96,6 +96,7 @@ export function PublicNavbar() {
             onClick={() => setMobileOpen((prev) => !prev)}
             className="inline-flex items-center justify-center rounded-lg border border-slate-700/80 p-2 text-slate-300 lg:hidden"
             aria-label="Toggle navigasi"
+            aria-expanded={mobileOpen}
           >
             {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
           </button>

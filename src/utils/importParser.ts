@@ -154,7 +154,7 @@ export function parseInventoryRows(
     }
 
     const errors: string[] = [];
-    const kode = String(normalized.kode_inventaris ?? '').trim();
+    const kode = String(normalized.kode_inventaris ?? '').trim().toUpperCase();
     const nama = String(normalized.nama_barang ?? '').trim();
     const katRaw = String(normalized.kategori ?? '').trim();
     const matchedCat = normalizedCategoryMap.get(katRaw.toLowerCase()) ?? '';

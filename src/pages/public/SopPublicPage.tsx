@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Download, FileCheck2, Search } from 'lucide-react';
-import { fetchPublicSops } from '../../services/publicData';
-import { supabase } from '../../lib/supabase';
+import { fetchPublicSops, requestPublishedSopDownload } from '../../services/publicData';
 import type { SopCategory, SopDocument } from '../../types/database';
 import { formatDateId } from '../../utils/format';
 import { EmptyState, ErrorState, LoadingState } from '../../components/common/StateViews';
@@ -51,16 +50,18 @@ export function SopPublicPage() {
   }, [documents, categoryId, search]);
 
   const handleDownloadPdf = async (doc: SopDocument) => {
-    if (!supabase || !doc.pdf_path) return;
+    if (!doc.pdf_path) return;
     setDownloadMsg(null);
-    const { data, error: signErr } = await supabase.storage
-      .from('sop-pdfs')
-      .createSignedUrl(doc.pdf_path, 120);
-    if (signErr || !data?.signedUrl) {
-      setDownloadMsg(signErr?.message ?? 'File PDF SOP belum tersedia untuk diunduh.');
-      return;
+    try {
+      const signedUrl = await requestPublishedSopDownload(doc.id);
+      window.open(signedUrl, '_blank', 'noopener,noreferrer');
+    } catch (err) {
+      setDownloadMsg(
+        err instanceof Error
+          ? err.message
+          : 'File PDF SOP belum tersedia untuk diunduh.'
+      );
     }
-    window.open(data.signedUrl, '_blank', 'noopener,noreferrer');
   };
 
   return (

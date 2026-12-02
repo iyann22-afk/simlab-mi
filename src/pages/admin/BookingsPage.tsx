@@ -8,9 +8,10 @@ import type { BookingStatus, RoomBooking } from '../../types/database';
 import { BOOKING_STATUS_LABELS, formatDateId, formatTimeRange, getStatusBadgeClass } from '../../utils/format';
 import { findScheduleConflicts, isValidTimeRange, type TimeSlotCandidate } from '../../utils/scheduleConflict';
 import { EmptyState, ErrorState, LoadingState } from '../../components/common/StateViews';
+import { ActionReasonDialog, ModalDialog } from '../../components/common/ModalDialog';
 
 export function BookingsPage() {
-  const { profile, role, can } = useAuth();
+  const { profile, can } = useAuth();
   const { selectedLab, laboratories, getLabIdByCode } = useLabFilter();
   const canRequest = can('bookings.request');
   const canReview = can('bookings.review');
@@ -23,6 +24,11 @@ export function BookingsPage() {
   const [modalOpen, setModalOpen] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [reviewAction, setReviewAction] = useState<{
+    booking: RoomBooking;
+    nextStatus: BookingStatus;
+  } | null>(null);
+
   const [form, setForm] = useState({
     laboratory_id: '',
     purpose: '',
@@ -48,39 +54,36 @@ export function BookingsPage() {
         .order('booking_date', { ascending: true });
       if (targetLabId) bookQuery = bookQuery.eq('laboratory_id', targetLabId);
 
-      const [bookRes, schedRes] = await Promise.all([
+      const [bookRes, busyRes] = await Promise.all([
         bookQuery,
-        supabase
-          .from('schedules')
-          .select('id, laboratory_id, schedule_date, start_time, end_time, status, title')
-          .neq('status', 'dibatalkan'),
+        supabase.rpc('get_room_busy_slots', {
+          p_laboratory_id: targetLabId,
+          p_date_from: null,
+        }),
       ]);
       if (bookRes.error) throw bookRes.error;
+      if (busyRes.error) throw busyRes.error;
 
-      const bookRows = (bookRes.data ?? []) as RoomBooking[];
-      setBookings(bookRows);
-      const slots: TimeSlotCandidate[] = [
-        ...(schedRes.data ?? []).map((s) => ({
-          id: s.id,
+      setBookings((bookRes.data ?? []) as RoomBooking[]);
+      const slots: TimeSlotCandidate[] = (busyRes.data ?? []).map(
+        (s: {
+          slot_id: string;
+          laboratory_id: string;
+          slot_date: string;
+          start_time: string;
+          end_time: string;
+          status: string;
+          source_type: string;
+        }) => ({
+          id: s.slot_id,
           laboratory_id: s.laboratory_id,
-          date: s.schedule_date,
+          date: s.slot_date,
           start_time: s.start_time,
           end_time: s.end_time,
           status: s.status,
-          title: s.title,
-        })),
-        ...bookRows
-          .filter((b) => b.status === 'disetujui')
-          .map((b) => ({
-            id: b.id,
-            laboratory_id: b.laboratory_id,
-            date: b.booking_date,
-            start_time: b.start_time,
-            end_time: b.end_time,
-            status: b.status,
-            title: b.purpose,
-          })),
-      ];
+          title: s.source_type === 'schedule' ? 'Jadwal Terdaftar' : 'Booking Disetujui',
+        })
+      );
       setOccupiedSlots(slots);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal memuat booking ruangan');
@@ -128,13 +131,13 @@ export function BookingsPage() {
     );
 
     if (conflicts.length > 0) {
-      setFormError(`Waktu bentrok dengan "${conflicts[0].title}" pada ruangan yang dipilih.`);
+      setFormError(`Waktu bentrok dengan ${conflicts[0].title} pada ruangan dan jam tersebut.`);
       return;
     }
 
     setSaving(true);
     try {
-      const code = `BKG-${Date.now().toString().slice(-6)}`;
+      const code = `BKG-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
       const { error: err } = await supabase.from('room_bookings').insert({
         booking_code: code,
         requester_id: profile.id,
@@ -157,14 +160,9 @@ export function BookingsPage() {
     }
   };
 
-  const handleReview = async (booking: RoomBooking, nextStatus: BookingStatus) => {
-    if (!supabase || !profile) return;
-    const note = window.prompt(
-      `Catatan review (${BOOKING_STATUS_LABELS[nextStatus]}):`,
-      nextStatus === 'disetujui' ? 'Disetujui sesuai ketersediaan ruang' : ''
-    );
-    if (note === null) return;
-
+  const confirmReview = async (note: string) => {
+    if (!supabase || !profile || !reviewAction) return;
+    const { booking, nextStatus } = reviewAction;
     const { error: err } = await supabase
       .from('room_bookings')
       .update({
@@ -174,15 +172,10 @@ export function BookingsPage() {
         review_note: note || null,
       })
       .eq('id', booking.id);
-
-    if (err) {
-      setError(err.message);
-      return;
-    }
+    if (err) throw new Error(err.message);
 
     await recordAuditLog({
       actorId: profile.id,
-      actorRole: role,
       action: `BOOKING_${nextStatus.toUpperCase()}`,
       entityTable: 'room_bookings',
       entityId: booking.id,
@@ -197,7 +190,7 @@ export function BookingsPage() {
         <div>
           <h1 className="font-display text-2xl font-bold text-white">Booking Ruangan Laboratorium</h1>
           <p className="text-xs text-slate-400">
-            Pengajuan penggunaan Software 1 atau Software 2 di luar jadwal reguler dengan deteksi bentrok.
+            Ketersediaan ruangan divalidasi terhadap seluruh jadwal dan booking disetujui di server.
           </p>
         </div>
         {canRequest ? (
@@ -247,21 +240,21 @@ export function BookingsPage() {
                 <div className="flex flex-wrap gap-2">
                   <button
                     type="button"
-                    onClick={() => handleReview(b, 'disetujui')}
+                    onClick={() => setReviewAction({ booking: b, nextStatus: 'disetujui' })}
                     className="inline-flex items-center gap-1 rounded-lg bg-emerald-500/20 px-3 py-1.5 font-semibold text-emerald-300"
                   >
                     <Check className="h-3.5 w-3.5" /> Setujui
                   </button>
                   <button
                     type="button"
-                    onClick={() => handleReview(b, 'revisi')}
+                    onClick={() => setReviewAction({ booking: b, nextStatus: 'revisi' })}
                     className="inline-flex items-center gap-1 rounded-lg bg-amber-500/20 px-3 py-1.5 font-semibold text-amber-300"
                   >
                     <MessageSquareWarning className="h-3.5 w-3.5" /> Minta Revisi
                   </button>
                   <button
                     type="button"
-                    onClick={() => handleReview(b, 'ditolak')}
+                    onClick={() => setReviewAction({ booking: b, nextStatus: 'ditolak' })}
                     className="inline-flex items-center gap-1 rounded-lg bg-rose-500/20 px-3 py-1.5 font-semibold text-rose-300"
                   >
                     <X className="h-3.5 w-3.5" /> Tolak
@@ -273,114 +266,122 @@ export function BookingsPage() {
         </div>
       )}
 
-      {modalOpen ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
-          <div className="surface-admin w-full max-w-lg rounded-2xl p-6 text-xs">
-            <div className="mb-4 flex items-center justify-between border-b border-slate-800 pb-3">
-              <h2 className="font-display text-lg font-bold text-white">Ajukan Booking Ruangan</h2>
-              <button type="button" onClick={() => setModalOpen(false)} className="text-slate-400">
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-            {formError ? (
-              <div className="mb-3 flex items-start gap-2 rounded-xl border border-rose-500/40 bg-rose-950/30 p-3 text-rose-200">
-                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
-                <span>{formError}</span>
-              </div>
-            ) : null}
-            <form onSubmit={handleSubmit} className="space-y-3">
-              <label className="block space-y-1">
-                <span>Pilih Ruangan *</span>
-                <select
-                  required
-                  value={form.laboratory_id}
-                  onChange={(e) => setForm({ ...form, laboratory_id: e.target.value })}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white"
-                >
-                  {laboratories.map((lab) => (
-                    <option key={lab.id} value={lab.id}>
-                      {lab.name} ({lab.code})
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <label className="block space-y-1">
-                <span>Keperluan *</span>
-                <input
-                  required
-                  value={form.purpose}
-                  onChange={(e) => setForm({ ...form, purpose: e.target.value })}
-                  placeholder="Contoh: Kuliah Pengganti / Workshop"
-                  className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white"
-                />
-              </label>
-
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                <label className="col-span-2 space-y-1">
-                  <span>Tanggal *</span>
-                  <input
-                    type="date"
-                    required
-                    value={form.booking_date}
-                    onChange={(e) => setForm({ ...form, booking_date: e.target.value })}
-                    className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white"
-                  />
-                </label>
-                <label className="space-y-1">
-                  <span>Mulai *</span>
-                  <input
-                    type="time"
-                    required
-                    value={form.start_time}
-                    onChange={(e) => setForm({ ...form, start_time: e.target.value })}
-                    className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white"
-                  />
-                </label>
-                <label className="space-y-1">
-                  <span>Selesai *</span>
-                  <input
-                    type="time"
-                    required
-                    value={form.end_time}
-                    onChange={(e) => setForm({ ...form, end_time: e.target.value })}
-                    className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white"
-                  />
-                </label>
-              </div>
-
-              <label className="block space-y-1">
-                <span>Jumlah Peserta *</span>
-                <input
-                  type="number"
-                  min={1}
-                  required
-                  value={form.participant_count}
-                  onChange={(e) => setForm({ ...form, participant_count: Number(e.target.value) })}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white"
-                />
-              </label>
-
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setModalOpen(false)}
-                  className="rounded-xl border border-slate-700 px-4 py-2 text-slate-300"
-                >
-                  Batal
-                </button>
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="rounded-xl bg-cyan-400 px-4 py-2 font-semibold text-slate-950"
-                >
-                  {saving ? 'Mengajukan...' : 'Kirim Booking'}
-                </button>
-              </div>
-            </form>
+      <ModalDialog open={modalOpen} title="Ajukan Booking Ruangan" onClose={() => setModalOpen(false)}>
+        {formError ? (
+          <div className="mb-3 flex items-start gap-2 rounded-xl border border-rose-500/40 bg-rose-950/30 p-3 text-rose-200">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
+            <span>{formError}</span>
           </div>
-        </div>
-      ) : null}
+        ) : null}
+        <form onSubmit={handleSubmit} className="space-y-3">
+          <label className="block space-y-1">
+            <span>Pilih Ruangan *</span>
+            <select
+              required
+              value={form.laboratory_id}
+              onChange={(e) => setForm({ ...form, laboratory_id: e.target.value })}
+              className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white"
+            >
+              {laboratories.map((lab) => (
+                <option key={lab.id} value={lab.id}>
+                  {lab.name} ({lab.code})
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className="block space-y-1">
+            <span>Keperluan *</span>
+            <input
+              required
+              value={form.purpose}
+              onChange={(e) => setForm({ ...form, purpose: e.target.value })}
+              placeholder="Contoh: Kuliah Pengganti / Workshop"
+              className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white"
+            />
+          </label>
+
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <label className="col-span-2 space-y-1">
+              <span>Tanggal *</span>
+              <input
+                type="date"
+                required
+                value={form.booking_date}
+                onChange={(e) => setForm({ ...form, booking_date: e.target.value })}
+                className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white"
+              />
+            </label>
+            <label className="space-y-1">
+              <span>Mulai *</span>
+              <input
+                type="time"
+                required
+                value={form.start_time}
+                onChange={(e) => setForm({ ...form, start_time: e.target.value })}
+                className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white"
+              />
+            </label>
+            <label className="space-y-1">
+              <span>Selesai *</span>
+              <input
+                type="time"
+                required
+                value={form.end_time}
+                onChange={(e) => setForm({ ...form, end_time: e.target.value })}
+                className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white"
+              />
+            </label>
+          </div>
+
+          <label className="block space-y-1">
+            <span>Jumlah Peserta *</span>
+            <input
+              type="number"
+              min={1}
+              required
+              value={form.participant_count}
+              onChange={(e) => setForm({ ...form, participant_count: Number(e.target.value) })}
+              className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white"
+            />
+          </label>
+
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setModalOpen(false)}
+              className="rounded-xl border border-slate-700 px-4 py-2 text-slate-300"
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              disabled={saving}
+              className="rounded-xl bg-cyan-400 px-4 py-2 font-semibold text-slate-950"
+            >
+              {saving ? 'Mengajukan...' : 'Kirim Booking'}
+            </button>
+          </div>
+        </form>
+      </ModalDialog>
+
+      <ActionReasonDialog
+        open={Boolean(reviewAction)}
+        title={
+          reviewAction
+            ? `${BOOKING_STATUS_LABELS[reviewAction.nextStatus]} — ${reviewAction.booking.booking_code}`
+            : 'Review Booking'
+        }
+        label="Catatan Review"
+        required={reviewAction?.nextStatus === 'ditolak' || reviewAction?.nextStatus === 'revisi'}
+        defaultValue={
+          reviewAction?.nextStatus === 'disetujui' ? 'Disetujui sesuai ketersediaan ruang' : ''
+        }
+        danger={reviewAction?.nextStatus === 'ditolak'}
+        confirmLabel="Simpan Keputusan"
+        onClose={() => setReviewAction(null)}
+        onConfirm={confirmReview}
+      />
     </div>
   );
 }

@@ -101,7 +101,7 @@ export function HomePage() {
         fetchPublicLaboratories(),
         fetchPublicLabSummary(),
         fetchPublicOrganization(),
-        fetchPublicSchedules(6),
+        fetchPublicSchedules(6, true),
         fetchPublicAnnouncements(4),
         fetchPublicGalleries(6),
       ]);
@@ -125,7 +125,7 @@ export function HomePage() {
   const totalUnits = summary.reduce((acc, s) => acc + Number(s.total_inventory_units || 0), 0);
   const totalGoodUnits = summary.reduce((acc, s) => acc + Number(s.good_condition_units || 0), 0);
   const totalComputers = summary.reduce((acc, s) => acc + Number(s.recorded_computers || 0), 0);
-  const totalSoftware = Math.max(...summary.map((s) => Number(s.software_count || 0)), 0);
+  const totalSoftware = Number(summary[0]?.total_confirmed_software ?? 0);
 
   return (
     <div className="relative">

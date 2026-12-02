@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
-import { Eye, FileCheck2, Pencil, Plus, Trash2, Upload, X } from 'lucide-react';
+import { Eye, FileCheck2, Pencil, Plus, Trash2, Upload } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useLabFilter } from '../../contexts/LabFilterContext';
 import { supabase } from '../../lib/supabase';
@@ -12,6 +12,7 @@ import {
   type SopAction,
 } from '../../utils/sopWorkflow';
 import { EmptyState, ErrorState, LoadingState } from '../../components/common/StateViews';
+import { ActionReasonDialog, ModalDialog } from '../../components/common/ModalDialog';
 
 type TabKey = 'ALL' | 'menunggu_pemeriksaan' | 'diterbitkan' | 'perlu_revisi' | 'diarsipkan';
 
@@ -34,6 +35,12 @@ export function SopManagementPage() {
   const [detailDoc, setDetailDoc] = useState<SopDocument | null>(null);
   const [revisions, setRevisions] = useState<SopRevision[]>([]);
   const [approvals, setApprovals] = useState<SopApproval[]>([]);
+
+  const [pendingAction, setPendingAction] = useState<{
+    doc: SopDocument;
+    action: SopAction;
+  } | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<SopDocument | null>(null);
 
   const [form, setForm] = useState({
     doc_code: '',
@@ -154,8 +161,17 @@ export function SopManagementPage() {
       setFormError('File SOP harus berformat PDF.');
       return;
     }
-    const safeName = `${Date.now()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
-    const { data, error: upErr } = await supabase.storage.from('sop-pdfs').upload(safeName, file);
+    if (file.size > 10 * 1024 * 1024) {
+      setFormError('Ukuran file PDF maksimal 10 MB.');
+      return;
+    }
+    const docFolder = (editingDoc?.id ?? form.doc_code.trim().replace(/[^a-zA-Z0-9_-]/g, '_')) || 'draft';
+    const safeFileName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+    const uniquePath = `${docFolder}/v${form.version_number}-${Date.now()}-${safeFileName}`;
+
+    const { data, error: upErr } = await supabase.storage
+      .from('sop-pdfs')
+      .upload(uniquePath, file, { upsert: false, contentType: 'application/pdf' });
     if (upErr) {
       setFormError(upErr.message);
       return;
@@ -205,31 +221,26 @@ export function SopManagementPage() {
     }
   };
 
-  const handleTransition = async (doc: SopDocument, action: SopAction) => {
-    if (!supabase) return;
-    const note = window.prompt(`Catatan untuk aksi "${SOP_TRANSITIONS[action].label}":`, '');
-    if (note === null) return;
+  const confirmTransition = async (note: string) => {
+    if (!supabase || !pendingAction) return;
+    const { doc, action } = pendingAction;
     const { error: rpcErr } = await supabase.rpc('transition_sop_status', {
       p_sop_id: doc.id,
       p_action: action,
       p_note: note || null,
     });
-    if (rpcErr) {
-      setError(rpcErr.message);
-      return;
-    }
+    if (rpcErr) throw new Error(rpcErr.message);
     await load();
     if (detailDoc?.id === doc.id) {
       setDetailDoc(null);
     }
   };
 
-  const handleDeleteDraft = async (doc: SopDocument) => {
-    if (!supabase || !canPermanentlyDeleteSop(doc.status)) return;
-    if (!window.confirm(`Hapus draft SOP "${doc.title}"?`)) return;
-    const { error: delErr } = await supabase.from('sop_documents').delete().eq('id', doc.id);
-    if (delErr) setError(delErr.message);
-    else await load();
+  const confirmDeleteDraft = async () => {
+    if (!supabase || !deleteTarget || !canPermanentlyDeleteSop(deleteTarget.status)) return;
+    const { error: delErr } = await supabase.from('sop_documents').delete().eq('id', deleteTarget.id);
+    if (delErr) throw new Error(delErr.message);
+    await load();
   };
 
   const actionsOrder: SopAction[] = ['ajukan', 'periksa', 'revisi', 'setujui', 'terbitkan', 'arsipkan'];
@@ -240,8 +251,7 @@ export function SopManagementPage() {
         <div>
           <h1 className="font-display text-2xl font-bold text-white">Manajemen SOP Laboratorium</h1>
           <p className="text-xs text-slate-400">
-            Alur resmi: Admin Lab menyusun draft → Kepala Lab memeriksa, menyetujui, dan menerbitkan.
-            SOP yang belum terbit tidak ditampilkan ke publik.
+            Alur resmi dikunci di PostgreSQL: Admin Lab menyusun draft → Kepala Lab memeriksa, menyetujui, dan menerbitkan.
           </p>
         </div>
         {canAuthor ? (
@@ -332,7 +342,7 @@ export function SopManagementPage() {
                     <button
                       key={action}
                       type="button"
-                      onClick={() => handleTransition(doc, action)}
+                      onClick={() => setPendingAction({ doc, action })}
                       className="rounded-lg bg-cyan-400/15 px-2.5 py-1.5 font-semibold text-cyan-200 hover:bg-cyan-400/25"
                     >
                       {SOP_TRANSITIONS[action].label}
@@ -342,9 +352,9 @@ export function SopManagementPage() {
                 {canAuthor && canPermanentlyDeleteSop(doc.status) ? (
                   <button
                     type="button"
-                    onClick={() => handleDeleteDraft(doc)}
+                    onClick={() => setDeleteTarget(doc)}
                     className="rounded-lg p-1.5 text-rose-300 hover:bg-slate-800"
-                    title="Hapus draft"
+                    aria-label={`Hapus draft ${doc.title}`}
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
@@ -355,185 +365,170 @@ export function SopManagementPage() {
         </div>
       )}
 
-      {/* Modal Form Draft SOP */}
-      {modalOpen ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
-          <div className="surface-admin max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl p-6 text-xs">
-            <div className="mb-4 flex items-center justify-between border-b border-slate-800 pb-3">
-              <h2 className="font-display text-lg font-bold text-white">
-                {editingDoc ? 'Edit Draft SOP' : 'Buat Draft SOP Baru'}
-              </h2>
-              <button type="button" onClick={() => setModalOpen(false)} className="text-slate-400">
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            {formError ? (
-              <div className="mb-3 rounded-xl border border-rose-500/40 bg-rose-950/30 p-3 text-rose-200">
-                {formError}
-              </div>
-            ) : null}
-
-            <form onSubmit={handleSaveDraft} className="grid gap-3 sm:grid-cols-2">
-              <label className="space-y-1">
-                <span>Kode Dokumen *</span>
-                <input
-                  required
-                  value={form.doc_code}
-                  onChange={(e) => setForm({ ...form, doc_code: e.target.value })}
-                  placeholder="DRAFT-SOP-01"
-                  className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white"
-                />
-              </label>
-
-              <label className="space-y-1">
-                <span>Versi *</span>
-                <input
-                  type="number"
-                  min={1}
-                  required
-                  value={form.version_number}
-                  onChange={(e) => setForm({ ...form, version_number: Number(e.target.value) })}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white"
-                />
-              </label>
-
-              <label className="space-y-1 sm:col-span-2">
-                <span>Judul SOP *</span>
-                <input
-                  required
-                  value={form.title}
-                  onChange={(e) => setForm({ ...form, title: e.target.value })}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white"
-                />
-              </label>
-
-              <label className="space-y-1">
-                <span>Kategori SOP *</span>
-                <select
-                  required
-                  value={form.category_id}
-                  onChange={(e) => setForm({ ...form, category_id: e.target.value })}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white"
-                >
-                  {categories.map((cat) => (
-                    <option key={cat.id} value={cat.id}>
-                      {cat.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <label className="space-y-1">
-                <span>Berlaku untuk Ruang</span>
-                <select
-                  value={form.laboratory_id}
-                  onChange={(e) => setForm({ ...form, laboratory_id: e.target.value })}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white"
-                >
-                  <option value="">Kedua Ruang (Software 1 &amp; Software 2)</option>
-                  {laboratories.map((lab) => (
-                    <option key={lab.id} value={lab.id}>
-                      {lab.name} ({lab.code})
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <label className="space-y-1 sm:col-span-2">
-                <span>Tujuan</span>
-                <textarea
-                  rows={2}
-                  value={form.purpose}
-                  onChange={(e) => setForm({ ...form, purpose: e.target.value })}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white"
-                />
-              </label>
-
-              <label className="space-y-1 sm:col-span-2">
-                <span>Ruang Lingkup</span>
-                <input
-                  value={form.scope}
-                  onChange={(e) => setForm({ ...form, scope: e.target.value })}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white"
-                />
-              </label>
-
-              <label className="space-y-1">
-                <span>Dasar Kebijakan / Referensi</span>
-                <input
-                  value={form.policy_reference}
-                  onChange={(e) => setForm({ ...form, policy_reference: e.target.value })}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white"
-                />
-              </label>
-
-              <label className="space-y-1">
-                <span>Penanggung Jawab</span>
-                <input
-                  value={form.person_in_charge}
-                  onChange={(e) => setForm({ ...form, person_in_charge: e.target.value })}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white"
-                />
-              </label>
-
-              <label className="space-y-1 sm:col-span-2">
-                <span>Langkah Pelaksanaan (satu langkah per baris)</span>
-                <textarea
-                  rows={5}
-                  value={form.stepsText}
-                  onChange={(e) => setForm({ ...form, stepsText: e.target.value })}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white"
-                />
-              </label>
-
-              <div className="space-y-1 sm:col-span-2">
-                <span>File PDF SOP (Storage Bucket: sop-pdfs)</span>
-                <div className="flex items-center gap-3">
-                  <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-slate-200 hover:border-cyan-400/50">
-                    <Upload className="h-3.5 w-3.5 text-cyan-400" />
-                    Unggah PDF
-                    <input type="file" accept="application/pdf" onChange={handleUploadPdf} className="hidden" />
-                  </label>
-                  <span className="text-slate-400">{form.pdf_path || 'Belum ada PDF diunggah'}</span>
-                </div>
-              </div>
-
-              <div className="flex justify-end gap-2 pt-2 sm:col-span-2">
-                <button
-                  type="button"
-                  onClick={() => setModalOpen(false)}
-                  className="rounded-xl border border-slate-700 px-4 py-2 text-slate-300"
-                >
-                  Batal
-                </button>
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="rounded-xl bg-cyan-400 px-4 py-2 font-semibold text-slate-950"
-                >
-                  {saving ? 'Menyimpan...' : 'Simpan Draft'}
-                </button>
-              </div>
-            </form>
+      <ModalDialog
+        open={modalOpen}
+        title={editingDoc ? 'Edit Draft SOP' : 'Buat Draft SOP Baru'}
+        onClose={() => setModalOpen(false)}
+        maxWidthClass="max-w-2xl"
+      >
+        {formError ? (
+          <div className="mb-3 rounded-xl border border-rose-500/40 bg-rose-950/30 p-3 text-rose-200">
+            {formError}
           </div>
-        </div>
-      ) : null}
+        ) : null}
 
-      {/* Modal Detail & Riwayat */}
-      {detailDoc ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
-          <div className="surface-admin max-h-[88vh] w-full max-w-2xl space-y-5 overflow-y-auto rounded-2xl p-6 text-xs">
-            <div className="flex items-start justify-between border-b border-slate-800 pb-3">
-              <div>
-                <span className="font-mono text-cyan-300">{detailDoc.doc_code} · v{detailDoc.version_number}</span>
-                <h2 className="font-display text-lg font-bold text-white">{detailDoc.title}</h2>
-              </div>
-              <button type="button" onClick={() => setDetailDoc(null)} className="text-slate-400">
-                <X className="h-5 w-5" />
-              </button>
+        <form onSubmit={handleSaveDraft} className="grid gap-3 sm:grid-cols-2">
+          <label className="space-y-1">
+            <span>Kode Dokumen *</span>
+            <input
+              required
+              value={form.doc_code}
+              onChange={(e) => setForm({ ...form, doc_code: e.target.value })}
+              placeholder="DRAFT-SOP-01"
+              className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white"
+            />
+          </label>
+
+          <label className="space-y-1">
+            <span>Versi *</span>
+            <input
+              type="number"
+              min={1}
+              required
+              value={form.version_number}
+              onChange={(e) => setForm({ ...form, version_number: Number(e.target.value) })}
+              className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white"
+            />
+          </label>
+
+          <label className="space-y-1 sm:col-span-2">
+            <span>Judul SOP *</span>
+            <input
+              required
+              value={form.title}
+              onChange={(e) => setForm({ ...form, title: e.target.value })}
+              className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white"
+            />
+          </label>
+
+          <label className="space-y-1">
+            <span>Kategori SOP *</span>
+            <select
+              required
+              value={form.category_id}
+              onChange={(e) => setForm({ ...form, category_id: e.target.value })}
+              className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white"
+            >
+              {categories.map((cat) => (
+                <option key={cat.id} value={cat.id}>
+                  {cat.name}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className="space-y-1">
+            <span>Berlaku untuk Ruang</span>
+            <select
+              value={form.laboratory_id}
+              onChange={(e) => setForm({ ...form, laboratory_id: e.target.value })}
+              className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white"
+            >
+              <option value="">Kedua Ruang (Software 1 &amp; Software 2)</option>
+              {laboratories.map((lab) => (
+                <option key={lab.id} value={lab.id}>
+                  {lab.name} ({lab.code})
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className="space-y-1 sm:col-span-2">
+            <span>Tujuan</span>
+            <textarea
+              rows={2}
+              value={form.purpose}
+              onChange={(e) => setForm({ ...form, purpose: e.target.value })}
+              className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white"
+            />
+          </label>
+
+          <label className="space-y-1 sm:col-span-2">
+            <span>Ruang Lingkup</span>
+            <input
+              value={form.scope}
+              onChange={(e) => setForm({ ...form, scope: e.target.value })}
+              className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white"
+            />
+          </label>
+
+          <label className="space-y-1">
+            <span>Dasar Kebijakan / Referensi</span>
+            <input
+              value={form.policy_reference}
+              onChange={(e) => setForm({ ...form, policy_reference: e.target.value })}
+              className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white"
+            />
+          </label>
+
+          <label className="space-y-1">
+            <span>Penanggung Jawab</span>
+            <input
+              value={form.person_in_charge}
+              onChange={(e) => setForm({ ...form, person_in_charge: e.target.value })}
+              className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white"
+            />
+          </label>
+
+          <label className="space-y-1 sm:col-span-2">
+            <span>Langkah Pelaksanaan (satu langkah per baris)</span>
+            <textarea
+              rows={5}
+              value={form.stepsText}
+              onChange={(e) => setForm({ ...form, stepsText: e.target.value })}
+              className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white"
+            />
+          </label>
+
+          <div className="space-y-1 sm:col-span-2">
+            <span>File PDF SOP (Storage Bucket: sop-pdfs, path unik per versi)</span>
+            <div className="flex items-center gap-3">
+              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-slate-200 hover:border-cyan-400/50">
+                <Upload className="h-3.5 w-3.5 text-cyan-400" />
+                Unggah PDF
+                <input type="file" accept="application/pdf" onChange={handleUploadPdf} className="hidden" />
+              </label>
+              <span className="truncate text-slate-400">{form.pdf_path || 'Belum ada PDF diunggah'}</span>
             </div>
+          </div>
 
+          <div className="flex justify-end gap-2 pt-2 sm:col-span-2">
+            <button
+              type="button"
+              onClick={() => setModalOpen(false)}
+              className="rounded-xl border border-slate-700 px-4 py-2 text-slate-300"
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              disabled={saving}
+              className="rounded-xl bg-cyan-400 px-4 py-2 font-semibold text-slate-950"
+            >
+              {saving ? 'Menyimpan...' : 'Simpan Draft'}
+            </button>
+          </div>
+        </form>
+      </ModalDialog>
+
+      <ModalDialog
+        open={Boolean(detailDoc)}
+        title={detailDoc ? `${detailDoc.doc_code} · v${detailDoc.version_number} — ${detailDoc.title}` : 'Detail SOP'}
+        onClose={() => setDetailDoc(null)}
+        maxWidthClass="max-w-2xl"
+      >
+        {detailDoc ? (
+          <div className="space-y-5">
             <div className="space-y-2">
               <h3 className="inline-flex items-center gap-1.5 font-semibold text-white">
                 <FileCheck2 className="h-4 w-4 text-cyan-400" /> Langkah Pelaksanaan
@@ -577,8 +572,36 @@ export function SopManagementPage() {
               </div>
             </div>
           </div>
-        </div>
-      ) : null}
+        ) : null}
+      </ModalDialog>
+
+      <ActionReasonDialog
+        open={Boolean(pendingAction)}
+        title={
+          pendingAction
+            ? `${SOP_TRANSITIONS[pendingAction.action].label} — ${pendingAction.doc.doc_code}`
+            : 'Proses SOP'
+        }
+        label="Catatan Pemeriksaan / Perubahan"
+        required={pendingAction?.action === 'revisi'}
+        confirmLabel={pendingAction ? SOP_TRANSITIONS[pendingAction.action].label : 'Konfirmasi'}
+        onClose={() => setPendingAction(null)}
+        onConfirm={confirmTransition}
+      />
+
+      <ActionReasonDialog
+        open={Boolean(deleteTarget)}
+        title="Hapus Draft SOP?"
+        description={
+          deleteTarget
+            ? `Draft "${deleteTarget.title}" (${deleteTarget.doc_code}) akan dihapus permanen.`
+            : undefined
+        }
+        danger
+        confirmLabel="Hapus Draft"
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={confirmDeleteDraft}
+      />
     </div>
   );
 }

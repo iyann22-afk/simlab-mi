@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Download, Eye, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
+import { Download, Eye, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useLabFilter } from '../../contexts/LabFilterContext';
 import { supabase } from '../../lib/supabase';
@@ -8,6 +8,7 @@ import type { InventoryCategory, InventoryCondition, InventoryItem } from '../..
 import { CONDITION_LABELS, formatDateId, formatDateTimeId, getStatusBadgeClass } from '../../utils/format';
 import { exportRowsToExcel } from '../../utils/importParser';
 import { EmptyState, ErrorState, LoadingState } from '../../components/common/StateViews';
+import { ActionReasonDialog, ModalDialog } from '../../components/common/ModalDialog';
 
 const PAGE_SIZE = 15;
 
@@ -42,7 +43,8 @@ export function InventoryPage() {
   const { profile, role, can } = useAuth();
   const { selectedLab, laboratories, getLabIdByCode } = useLabFilter();
   const canWrite = can('inventory.write');
-  const canUpdateCondition = canWrite || role === 'teknisi';
+  const isTechOnly = !canWrite && role === 'teknisi';
+  const canUpdateCondition = canWrite || isTechOnly;
 
   const [items, setItems] = useState<InventoryItem[]>([]);
   const [categories, setCategories] = useState<InventoryCategory[]>([]);
@@ -55,7 +57,7 @@ export function InventoryPage() {
   const [page, setPage] = useState(1);
 
   const [modalOpen, setModalOpen] = useState(false);
-  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingItem, setEditingItem] = useState<InventoryItem | null>(null);
   const [form, setForm] = useState(EMPTY_FORM);
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -117,7 +119,7 @@ export function InventoryPage() {
   const paginated = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
   const openCreate = () => {
-    setEditingId(null);
+    setEditingItem(null);
     setForm({
       ...EMPTY_FORM,
       category_id: categories[0]?.id ?? '',
@@ -129,7 +131,7 @@ export function InventoryPage() {
   };
 
   const openEdit = (item: InventoryItem) => {
-    setEditingId(item.id);
+    setEditingItem(item);
     setForm({
       kode_inventaris: item.kode_inventaris,
       nama_barang: item.nama_barang,
@@ -170,89 +172,127 @@ export function InventoryPage() {
     e.preventDefault();
     if (!supabase) return;
     setFormError(null);
-    if (!form.kode_inventaris.trim() || !form.nama_barang.trim()) {
-      setFormError('Kode inventaris dan nama barang wajib diisi.');
-      return;
-    }
-    if (form.jumlah < 0) {
-      setFormError('Jumlah tidak boleh negatif.');
-      return;
+
+    if (!isTechOnly) {
+      if (!form.kode_inventaris.trim() || !form.nama_barang.trim()) {
+        setFormError('Kode inventaris dan nama barang wajib diisi.');
+        return;
+      }
+      if (form.jumlah < 0) {
+        setFormError('Jumlah tidak boleh negatif.');
+        return;
+      }
+      if (editingItem) {
+        const borrowedCount = editingItem.jumlah - editingItem.jumlah_tersedia;
+        if (Number(form.jumlah) < borrowedCount) {
+          setFormError(
+            `Jumlah tidak dapat dikurangi di bawah unit yang sedang dipinjam (${borrowedCount} unit).`
+          );
+          return;
+        }
+      }
     }
 
     setSaving(true);
     try {
-      const payload = {
-        kode_inventaris: form.kode_inventaris.trim(),
-        nama_barang: form.nama_barang.trim(),
-        category_id: form.category_id,
-        laboratory_id: form.laboratory_id,
-        merek: form.merek.trim() || null,
-        model: form.model.trim() || null,
-        nomor_seri: form.nomor_seri.trim() || null,
-        spesifikasi: form.spesifikasi.trim() || null,
-        jumlah: Number(form.jumlah),
-        satuan: form.satuan.trim() || 'unit',
-        kondisi: form.kondisi,
-        tanggal_pengadaan: form.tanggal_pengadaan || null,
-        sumber_pengadaan: form.sumber_pengadaan.trim() || null,
-        lokasi_detail: form.lokasi_detail.trim() || null,
-        keterangan: form.keterangan.trim() || null,
-        is_individual_unit: form.is_individual_unit,
-        is_borrowable: form.is_borrowable,
-        updated_by: profile?.id ?? null,
-      };
-
-      if (editingId) {
+      if (editingItem && isTechOnly) {
+        const techPayload = {
+          kondisi: form.kondisi,
+          lokasi_detail: form.lokasi_detail.trim() || null,
+          keterangan: form.keterangan.trim() || null,
+          updated_by: profile?.id ?? null,
+        };
         const { error: upErr } = await supabase
           .from('inventory_items')
-          .update(payload)
-          .eq('id', editingId);
+          .update(techPayload)
+          .eq('id', editingItem.id);
         if (upErr) throw upErr;
 
         await supabase.from('asset_history').insert({
-          inventory_item_id: editingId,
-          action_type: 'UPDATE',
-          new_data: payload,
-          note: `Diperbarui oleh ${profile?.full_name ?? 'petugas'}`,
+          inventory_item_id: editingItem.id,
+          action_type: 'TECH_UPDATE',
+          new_data: techPayload,
+          note: `Kondisi/lokasi diperbarui teknisi ${profile?.full_name ?? ''}`,
           changed_by: profile?.id ?? null,
         });
-
         await recordAuditLog({
           actorId: profile?.id,
-          actorRole: role,
-          action: 'UPDATE_INVENTORY',
+          action: 'TECH_UPDATE_INVENTORY',
           entityTable: 'inventory_items',
-          entityId: editingId,
-          summary: `Memperbarui aset ${payload.kode_inventaris} (${payload.nama_barang})`,
+          entityId: editingItem.id,
+          summary: `Teknisi memperbarui kondisi ${editingItem.kode_inventaris} -> ${form.kondisi}`,
         });
       } else {
-        const { data: inserted, error: inErr } = await supabase
-          .from('inventory_items')
-          .insert({
-            ...payload,
-            jumlah_tersedia: Number(form.jumlah),
-            created_by: profile?.id ?? null,
-          })
-          .select('id')
-          .single();
-        if (inErr) throw inErr;
+        const payload = {
+          kode_inventaris: form.kode_inventaris.trim().toUpperCase(),
+          nama_barang: form.nama_barang.trim(),
+          category_id: form.category_id,
+          laboratory_id: form.laboratory_id,
+          merek: form.merek.trim() || null,
+          model: form.model.trim() || null,
+          nomor_seri: form.nomor_seri.trim() || null,
+          spesifikasi: form.spesifikasi.trim() || null,
+          jumlah: Number(form.jumlah),
+          satuan: form.satuan.trim() || 'unit',
+          kondisi: form.kondisi,
+          tanggal_pengadaan: form.tanggal_pengadaan || null,
+          sumber_pengadaan: form.sumber_pengadaan.trim() || null,
+          lokasi_detail: form.lokasi_detail.trim() || null,
+          keterangan: form.keterangan.trim() || null,
+          is_individual_unit: form.is_individual_unit,
+          is_borrowable: form.is_borrowable,
+          updated_by: profile?.id ?? null,
+        };
 
-        if (inserted?.id) {
+        if (editingItem) {
+          const { error: upErr } = await supabase
+            .from('inventory_items')
+            .update(payload)
+            .eq('id', editingItem.id);
+          if (upErr) throw upErr;
+
           await supabase.from('asset_history').insert({
-            inventory_item_id: inserted.id,
-            action_type: 'CREATE',
+            inventory_item_id: editingItem.id,
+            action_type: 'UPDATE',
             new_data: payload,
-            note: 'Input inventaris baru',
+            note: `Diperbarui oleh ${profile?.full_name ?? 'admin'}`,
             changed_by: profile?.id ?? null,
           });
           await recordAuditLog({
             actorId: profile?.id,
-            actorRole: role,
-            action: 'CREATE_INVENTORY',
+            action: 'UPDATE_INVENTORY',
             entityTable: 'inventory_items',
-            entityId: inserted.id,
-            summary: `Menambah aset ${payload.kode_inventaris} (${payload.nama_barang})`,
+            entityId: editingItem.id,
+            summary: `Memperbarui aset ${payload.kode_inventaris} (${payload.nama_barang})`,
           });
+        } else {
+          const { data: inserted, error: inErr } = await supabase
+            .from('inventory_items')
+            .insert({
+              ...payload,
+              jumlah_tersedia: Number(form.jumlah),
+              created_by: profile?.id ?? null,
+            })
+            .select('id')
+            .single();
+          if (inErr) throw inErr;
+
+          if (inserted?.id) {
+            await supabase.from('asset_history').insert({
+              inventory_item_id: inserted.id,
+              action_type: 'CREATE',
+              new_data: payload,
+              note: 'Input inventaris baru',
+              changed_by: profile?.id ?? null,
+            });
+            await recordAuditLog({
+              actorId: profile?.id,
+              action: 'CREATE_INVENTORY',
+              entityTable: 'inventory_items',
+              entityId: inserted.id,
+              summary: `Menambah aset ${payload.kode_inventaris} (${payload.nama_barang})`,
+            });
+          }
         }
       }
 
@@ -271,20 +311,16 @@ export function InventoryPage() {
       .from('inventory_items')
       .delete()
       .eq('id', deleteTarget.id);
-    if (delErr) {
-      setError(delErr.message);
-    } else {
-      await recordAuditLog({
-        actorId: profile?.id,
-        actorRole: role,
-        action: 'DELETE_INVENTORY',
-        entityTable: 'inventory_items',
-        entityId: deleteTarget.id,
-        summary: `Menghapus aset ${deleteTarget.kode_inventaris} (${deleteTarget.nama_barang})`,
-      });
-      await load();
-    }
-    setDeleteTarget(null);
+    if (delErr) throw new Error(delErr.message);
+
+    await recordAuditLog({
+      actorId: profile?.id,
+      action: 'DELETE_INVENTORY',
+      entityTable: 'inventory_items',
+      entityId: deleteTarget.id,
+      summary: `Menghapus aset ${deleteTarget.kode_inventaris} (${deleteTarget.nama_barang})`,
+    });
+    await load();
   };
 
   const handleExport = () => {
@@ -317,7 +353,7 @@ export function InventoryPage() {
         <div>
           <h1 className="font-display text-2xl font-bold text-white">Manajemen Inventaris</h1>
           <p className="text-xs text-slate-400">
-            Data aset Laboratorium Software 1 dan Software 2 dengan kode inventaris unik.
+            Data aset Laboratorium Software 1 dan Software 2 dengan perhitungan delta stok otomatis.
           </p>
         </div>
 
@@ -349,6 +385,7 @@ export function InventoryPage() {
           <Search className="pointer-events-none absolute top-2.5 left-3 h-4 w-4 text-slate-500" />
           <input
             type="text"
+            aria-label="Cari inventaris"
             value={search}
             onChange={(e) => {
               setSearch(e.target.value);
@@ -360,6 +397,7 @@ export function InventoryPage() {
         </div>
 
         <select
+          aria-label="Filter kategori inventaris"
           value={categoryFilter}
           onChange={(e) => {
             setCategoryFilter(e.target.value);
@@ -376,6 +414,7 @@ export function InventoryPage() {
         </select>
 
         <select
+          aria-label="Filter kondisi inventaris"
           value={conditionFilter}
           onChange={(e) => {
             setConditionFilter(e.target.value);
@@ -442,7 +481,7 @@ export function InventoryPage() {
                           type="button"
                           onClick={() => openDetail(item)}
                           className="rounded-lg p-1.5 text-slate-300 hover:bg-slate-800"
-                          title="Detail & Riwayat"
+                          aria-label={`Lihat detail ${item.nama_barang}`}
                         >
                           <Eye className="h-3.5 w-3.5" />
                         </button>
@@ -451,7 +490,7 @@ export function InventoryPage() {
                             type="button"
                             onClick={() => openEdit(item)}
                             className="rounded-lg p-1.5 text-cyan-300 hover:bg-slate-800"
-                            title="Edit"
+                            aria-label={`Edit ${item.nama_barang}`}
                           >
                             <Pencil className="h-3.5 w-3.5" />
                           </button>
@@ -461,7 +500,7 @@ export function InventoryPage() {
                             type="button"
                             onClick={() => setDeleteTarget(item)}
                             className="rounded-lg p-1.5 text-rose-300 hover:bg-slate-800"
-                            title="Hapus"
+                            aria-label={`Hapus ${item.nama_barang}`}
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>
@@ -503,185 +542,197 @@ export function InventoryPage() {
         </div>
       )}
 
-      {/* Modal Tambah/Edit */}
-      {modalOpen ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
-          <div className="surface-admin max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl p-6">
-            <div className="mb-4 flex items-center justify-between border-b border-slate-800 pb-3">
-              <h2 className="font-display text-lg font-bold text-white">
-                {editingId ? 'Edit Data Inventaris' : 'Tambah Barang Inventaris'}
-              </h2>
-              <button type="button" onClick={() => setModalOpen(false)} className="text-slate-400 hover:text-white">
-                <X className="h-5 w-5" />
-              </button>
-            </div>
+      <ModalDialog
+        open={modalOpen}
+        title={editingItem ? (isTechOnly ? 'Perbarui Kondisi Aset (Teknisi)' : 'Edit Data Inventaris') : 'Tambah Barang Inventaris'}
+        onClose={() => setModalOpen(false)}
+        maxWidthClass="max-w-2xl"
+      >
+        {formError ? (
+          <div className="mb-4 rounded-xl border border-rose-500/40 bg-rose-950/30 p-3 text-xs text-rose-200">
+            {formError}
+          </div>
+        ) : null}
 
-            {formError ? (
-              <div className="mb-4 rounded-xl border border-rose-500/40 bg-rose-950/30 p-3 text-xs text-rose-200">
-                {formError}
-              </div>
-            ) : null}
+        <form onSubmit={handleSubmit} className="grid gap-3 text-xs sm:grid-cols-2">
+          <label className="space-y-1">
+            <span className="text-slate-300">Kode Inventaris *</span>
+            <input
+              required
+              disabled={isTechOnly}
+              value={form.kode_inventaris}
+              onChange={(e) => setForm({ ...form, kode_inventaris: e.target.value })}
+              placeholder="SW1-PC-001"
+              className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white disabled:opacity-50"
+            />
+          </label>
 
-            <form onSubmit={handleSubmit} className="grid gap-3 text-xs sm:grid-cols-2">
-              <label className="space-y-1">
-                <span className="text-slate-300">Kode Inventaris *</span>
-                <input
-                  required
-                  disabled={!canWrite && Boolean(editingId)}
-                  value={form.kode_inventaris}
-                  onChange={(e) => setForm({ ...form, kode_inventaris: e.target.value })}
-                  placeholder="SW1-PC-001"
-                  className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white disabled:opacity-50"
-                />
-              </label>
+          <label className="space-y-1">
+            <span className="text-slate-300">Nama Barang *</span>
+            <input
+              required
+              disabled={isTechOnly}
+              value={form.nama_barang}
+              onChange={(e) => setForm({ ...form, nama_barang: e.target.value })}
+              className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white disabled:opacity-50"
+            />
+          </label>
 
-              <label className="space-y-1">
-                <span className="text-slate-300">Nama Barang *</span>
-                <input
-                  required
-                  disabled={!canWrite && Boolean(editingId)}
-                  value={form.nama_barang}
-                  onChange={(e) => setForm({ ...form, nama_barang: e.target.value })}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white disabled:opacity-50"
-                />
-              </label>
+          <label className="space-y-1">
+            <span className="text-slate-300">Kategori *</span>
+            <select
+              required
+              disabled={isTechOnly}
+              value={form.category_id}
+              onChange={(e) => setForm({ ...form, category_id: e.target.value })}
+              className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white disabled:opacity-50"
+            >
+              {categories.map((cat) => (
+                <option key={cat.id} value={cat.id}>
+                  {cat.name}
+                </option>
+              ))}
+            </select>
+          </label>
 
-              <label className="space-y-1">
-                <span className="text-slate-300">Kategori *</span>
-                <select
-                  required
-                  disabled={!canWrite && Boolean(editingId)}
-                  value={form.category_id}
-                  onChange={(e) => setForm({ ...form, category_id: e.target.value })}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white disabled:opacity-50"
-                >
-                  {categories.map((cat) => (
-                    <option key={cat.id} value={cat.id}>
-                      {cat.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
+          <label className="space-y-1">
+            <span className="text-slate-300">Laboratorium *</span>
+            <select
+              required
+              disabled={isTechOnly}
+              value={form.laboratory_id}
+              onChange={(e) => setForm({ ...form, laboratory_id: e.target.value })}
+              className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white disabled:opacity-50"
+            >
+              {laboratories.map((lab) => (
+                <option key={lab.id} value={lab.id}>
+                  {lab.name} ({lab.code})
+                </option>
+              ))}
+            </select>
+          </label>
 
-              <label className="space-y-1">
-                <span className="text-slate-300">Laboratorium *</span>
-                <select
-                  required
-                  disabled={!canWrite && Boolean(editingId)}
-                  value={form.laboratory_id}
-                  onChange={(e) => setForm({ ...form, laboratory_id: e.target.value })}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white disabled:opacity-50"
-                >
-                  {laboratories.map((lab) => (
-                    <option key={lab.id} value={lab.id}>
-                      {lab.name} ({lab.code})
-                    </option>
-                  ))}
-                </select>
-              </label>
+          <label className="space-y-1">
+            <span className="text-slate-300">Merek</span>
+            <input
+              disabled={isTechOnly}
+              value={form.merek}
+              onChange={(e) => setForm({ ...form, merek: e.target.value })}
+              className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white disabled:opacity-50"
+            />
+          </label>
 
-              <label className="space-y-1">
-                <span className="text-slate-300">Merek</span>
-                <input
-                  value={form.merek}
-                  onChange={(e) => setForm({ ...form, merek: e.target.value })}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white"
-                />
-              </label>
+          <label className="space-y-1">
+            <span className="text-slate-300">Model</span>
+            <input
+              disabled={isTechOnly}
+              value={form.model}
+              onChange={(e) => setForm({ ...form, model: e.target.value })}
+              className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white disabled:opacity-50"
+            />
+          </label>
 
-              <label className="space-y-1">
-                <span className="text-slate-300">Model</span>
-                <input
-                  value={form.model}
-                  onChange={(e) => setForm({ ...form, model: e.target.value })}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white"
-                />
-              </label>
+          <label className="space-y-1">
+            <span className="text-slate-300">Nomor Seri</span>
+            <input
+              disabled={isTechOnly}
+              value={form.nomor_seri}
+              onChange={(e) => setForm({ ...form, nomor_seri: e.target.value })}
+              className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white disabled:opacity-50"
+            />
+          </label>
 
-              <label className="space-y-1">
-                <span className="text-slate-300">Nomor Seri</span>
-                <input
-                  value={form.nomor_seri}
-                  onChange={(e) => setForm({ ...form, nomor_seri: e.target.value })}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white"
-                />
-              </label>
+          <label className="space-y-1">
+            <span className="text-slate-300">Kondisi *</span>
+            <select
+              value={form.kondisi}
+              onChange={(e) => setForm({ ...form, kondisi: e.target.value as InventoryCondition })}
+              className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white"
+            >
+              {Object.entries(CONDITION_LABELS).map(([k, label]) => (
+                <option key={k} value={k}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
 
-              <label className="space-y-1">
-                <span className="text-slate-300">Kondisi *</span>
-                <select
-                  value={form.kondisi}
-                  onChange={(e) => setForm({ ...form, kondisi: e.target.value as InventoryCondition })}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white"
-                >
-                  {Object.entries(CONDITION_LABELS).map(([k, label]) => (
-                    <option key={k} value={k}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-              </label>
+          <label className="space-y-1">
+            <span className="text-slate-300">Jumlah *</span>
+            <input
+              type="number"
+              min={0}
+              required
+              disabled={isTechOnly}
+              value={form.jumlah}
+              onChange={(e) => setForm({ ...form, jumlah: Number(e.target.value) })}
+              className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white disabled:opacity-50"
+            />
+          </label>
 
-              <label className="space-y-1">
-                <span className="text-slate-300">Jumlah *</span>
-                <input
-                  type="number"
-                  min={0}
-                  required
-                  value={form.jumlah}
-                  onChange={(e) => setForm({ ...form, jumlah: Number(e.target.value) })}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white"
-                />
-              </label>
+          <label className="space-y-1">
+            <span className="text-slate-300">Satuan</span>
+            <input
+              disabled={isTechOnly}
+              value={form.satuan}
+              onChange={(e) => setForm({ ...form, satuan: e.target.value })}
+              className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white disabled:opacity-50"
+            />
+          </label>
 
-              <label className="space-y-1">
-                <span className="text-slate-300">Satuan</span>
-                <input
-                  value={form.satuan}
-                  onChange={(e) => setForm({ ...form, satuan: e.target.value })}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white"
-                />
-              </label>
+          <label className="space-y-1">
+            <span className="text-slate-300">Tanggal Pengadaan</span>
+            <input
+              type="date"
+              disabled={isTechOnly}
+              value={form.tanggal_pengadaan}
+              onChange={(e) => setForm({ ...form, tanggal_pengadaan: e.target.value })}
+              className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white disabled:opacity-50"
+            />
+          </label>
 
-              <label className="space-y-1">
-                <span className="text-slate-300">Tanggal Pengadaan</span>
-                <input
-                  type="date"
-                  value={form.tanggal_pengadaan}
-                  onChange={(e) => setForm({ ...form, tanggal_pengadaan: e.target.value })}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white"
-                />
-              </label>
+          <label className="space-y-1">
+            <span className="text-slate-300">Sumber Pengadaan</span>
+            <input
+              disabled={isTechOnly}
+              value={form.sumber_pengadaan}
+              onChange={(e) => setForm({ ...form, sumber_pengadaan: e.target.value })}
+              className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white disabled:opacity-50"
+            />
+          </label>
 
-              <label className="space-y-1">
-                <span className="text-slate-300">Sumber Pengadaan</span>
-                <input
-                  value={form.sumber_pengadaan}
-                  onChange={(e) => setForm({ ...form, sumber_pengadaan: e.target.value })}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white"
-                />
-              </label>
+          <label className="space-y-1 sm:col-span-2">
+            <span className="text-slate-300">Lokasi Detail</span>
+            <input
+              value={form.lokasi_detail}
+              onChange={(e) => setForm({ ...form, lokasi_detail: e.target.value })}
+              placeholder="Contoh: Meja A1 / Lemari Alat 2"
+              className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white"
+            />
+          </label>
 
-              <label className="space-y-1 sm:col-span-2">
-                <span className="text-slate-300">Lokasi Detail</span>
-                <input
-                  value={form.lokasi_detail}
-                  onChange={(e) => setForm({ ...form, lokasi_detail: e.target.value })}
-                  placeholder="Contoh: Meja A1 / Lemari Alat 2"
-                  className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white"
-                />
-              </label>
+          <label className="space-y-1 sm:col-span-2">
+            <span className="text-slate-300">Spesifikasi</span>
+            <textarea
+              rows={2}
+              disabled={isTechOnly}
+              value={form.spesifikasi}
+              onChange={(e) => setForm({ ...form, spesifikasi: e.target.value })}
+              className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white disabled:opacity-50"
+            />
+          </label>
 
-              <label className="space-y-1 sm:col-span-2">
-                <span className="text-slate-300">Spesifikasi</span>
-                <textarea
-                  rows={2}
-                  value={form.spesifikasi}
-                  onChange={(e) => setForm({ ...form, spesifikasi: e.target.value })}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white"
-                />
-              </label>
+          <label className="space-y-1 sm:col-span-2">
+            <span className="text-slate-300">Keterangan</span>
+            <input
+              value={form.keterangan}
+              onChange={(e) => setForm({ ...form, keterangan: e.target.value })}
+              className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white"
+            />
+          </label>
 
+          {!isTechOnly ? (
+            <>
               <label className="flex items-center gap-2 text-slate-300">
                 <input
                   type="checkbox"
@@ -699,41 +750,36 @@ export function InventoryPage() {
                 />
                 Dilacak per unit individu
               </label>
+            </>
+          ) : null}
 
-              <div className="flex justify-end gap-2 pt-3 sm:col-span-2">
-                <button
-                  type="button"
-                  onClick={() => setModalOpen(false)}
-                  className="rounded-xl border border-slate-700 px-4 py-2 text-slate-300"
-                >
-                  Batal
-                </button>
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="rounded-xl bg-cyan-400 px-4 py-2 font-semibold text-slate-950 hover:bg-cyan-300 disabled:opacity-50"
-                >
-                  {saving ? 'Menyimpan...' : 'Simpan'}
-                </button>
-              </div>
-            </form>
+          <div className="flex justify-end gap-2 pt-3 sm:col-span-2">
+            <button
+              type="button"
+              onClick={() => setModalOpen(false)}
+              className="rounded-xl border border-slate-700 px-4 py-2 text-slate-300"
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              disabled={saving}
+              className="rounded-xl bg-cyan-400 px-4 py-2 font-semibold text-slate-950 hover:bg-cyan-300 disabled:opacity-50"
+            >
+              {saving ? 'Menyimpan...' : 'Simpan'}
+            </button>
           </div>
-        </div>
-      ) : null}
+        </form>
+      </ModalDialog>
 
-      {/* Modal Detail + Riwayat */}
-      {detailItem ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
-          <div className="surface-admin max-h-[85vh] w-full max-w-xl overflow-y-auto rounded-2xl p-6 text-xs">
-            <div className="mb-4 flex items-center justify-between border-b border-slate-800 pb-3">
-              <div>
-                <span className="font-mono text-cyan-300">{detailItem.kode_inventaris}</span>
-                <h2 className="font-display text-lg font-bold text-white">{detailItem.nama_barang}</h2>
-              </div>
-              <button type="button" onClick={() => setDetailItem(null)} className="text-slate-400 hover:text-white">
-                <X className="h-5 w-5" />
-              </button>
-            </div>
+      <ModalDialog
+        open={Boolean(detailItem)}
+        title={detailItem ? `${detailItem.kode_inventaris} — ${detailItem.nama_barang}` : 'Detail Aset'}
+        onClose={() => setDetailItem(null)}
+        maxWidthClass="max-w-xl"
+      >
+        {detailItem ? (
+          <div className="space-y-4">
             <div className="grid grid-cols-2 gap-3 text-slate-300">
               <div><span className="text-slate-500">Lab:</span> {detailItem.laboratory?.name}</div>
               <div><span className="text-slate-500">Kategori:</span> {detailItem.category?.name}</div>
@@ -742,7 +788,7 @@ export function InventoryPage() {
               <div><span className="text-slate-500">Pengadaan:</span> {formatDateId(detailItem.tanggal_pengadaan)}</div>
               <div><span className="text-slate-500">Lokasi:</span> {detailItem.lokasi_detail || '—'}</div>
             </div>
-            <div className="mt-5 border-t border-slate-800 pt-4">
+            <div className="border-t border-slate-800 pt-4">
               <h3 className="mb-2 font-display text-sm font-semibold text-white">Riwayat Perubahan</h3>
               {historyRows.length === 0 ? (
                 <p className="text-slate-400">Belum ada riwayat perubahan tercatat.</p>
@@ -761,37 +807,22 @@ export function InventoryPage() {
               )}
             </div>
           </div>
-        </div>
-      ) : null}
+        ) : null}
+      </ModalDialog>
 
-      {/* Konfirmasi Hapus */}
-      {deleteTarget ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
-          <div className="surface-admin w-full max-w-md space-y-4 rounded-2xl p-6 text-xs">
-            <h2 className="font-display text-lg font-bold text-white">Konfirmasi Hapus Aset</h2>
-            <p className="text-slate-300">
-              Apakah Anda yakin ingin menghapus <strong>{deleteTarget.nama_barang}</strong> (
-              <code className="text-cyan-300">{deleteTarget.kode_inventaris}</code>)?
-            </p>
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setDeleteTarget(null)}
-                className="rounded-xl border border-slate-700 px-4 py-2 text-slate-300"
-              >
-                Batal
-              </button>
-              <button
-                type="button"
-                onClick={confirmDelete}
-                className="rounded-xl bg-rose-500 px-4 py-2 font-semibold text-white hover:bg-rose-400"
-              >
-                Hapus Permanen
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : null}
+      <ActionReasonDialog
+        open={Boolean(deleteTarget)}
+        title="Konfirmasi Hapus Aset"
+        description={
+          deleteTarget
+            ? `Apakah Anda yakin ingin menghapus ${deleteTarget.nama_barang} (${deleteTarget.kode_inventaris})?`
+            : undefined
+        }
+        danger
+        confirmLabel="Hapus Permanen"
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={confirmDelete}
+      />
     </div>
   );
 }

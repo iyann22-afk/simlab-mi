@@ -7,6 +7,7 @@ import { recordAuditLog } from '../../services/audit';
 import type { AppRole, Laboratory, LaboratoryRule, OrganizationMember, Profile } from '../../types/database';
 import { ROLE_LABELS } from '../../utils/rbac';
 import { EmptyState, ErrorState, LoadingState } from '../../components/common/StateViews';
+import { ActionReasonDialog } from '../../components/common/ModalDialog';
 
 export function UsersPage() {
   const { profile, role } = useAuth();
@@ -129,6 +130,7 @@ export function OrganizationAdminPage() {
   const [members, setMembers] = useState<OrganizationMember[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<OrganizationMember | null>(null);
   const [form, setForm] = useState({
     full_name: '',
     academic_title: '',
@@ -194,9 +196,10 @@ export function OrganizationAdminPage() {
     await load();
   };
 
-  const handleDelete = async (id: string) => {
-    if (!supabase || !window.confirm('Hapus data pengurus ini?')) return;
-    await supabase.from('organization_members').delete().eq('id', id);
+  const confirmDelete = async () => {
+    if (!supabase || !deleteTarget) return;
+    const { error: err } = await supabase.from('organization_members').delete().eq('id', deleteTarget.id);
+    if (err) throw new Error(err.message);
     await load();
   };
 
@@ -285,13 +288,28 @@ export function OrganizationAdminPage() {
                 </p>
                 {m.duties ? <p className="mt-1 text-slate-400">{m.duties}</p> : null}
               </div>
-              <button type="button" onClick={() => handleDelete(m.id)} className="text-rose-300 hover:text-rose-200">
+              <button
+                type="button"
+                aria-label={`Hapus pengurus ${m.full_name}`}
+                onClick={() => setDeleteTarget(m)}
+                className="text-rose-300 hover:text-rose-200"
+              >
                 <Trash2 className="h-4 w-4" />
               </button>
             </div>
           ))}
         </div>
       )}
+
+      <ActionReasonDialog
+        open={Boolean(deleteTarget)}
+        title="Hapus Data Pengurus?"
+        description={deleteTarget ? `Pengurus "${deleteTarget.full_name}" akan dihapus dari struktur.` : undefined}
+        danger
+        confirmLabel="Hapus"
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={confirmDelete}
+      />
     </div>
   );
 }
@@ -300,23 +318,34 @@ export function TechniciansPage() {
   const [techProfiles, setTechProfiles] = useState<Profile[]>([]);
   const [orgTechs, setOrgTechs] = useState<OrganizationMember[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
+  const load = async () => {
     if (!supabase) {
       setLoading(false);
       return;
     }
-    Promise.all([
+    setLoading(true);
+    setError(null);
+    const [pRes, oRes] = await Promise.all([
       supabase.from('profiles').select('*').eq('role', 'teknisi'),
       supabase.from('organization_members').select('*').eq('role_type', 'teknisi'),
-    ]).then(([pRes, oRes]) => {
+    ]);
+    if (pRes.error) setError(pRes.error.message);
+    else if (oRes.error) setError(oRes.error.message);
+    else {
       setTechProfiles((pRes.data ?? []) as Profile[]);
       setOrgTechs((oRes.data ?? []) as OrganizationMember[]);
-      setLoading(false);
-    });
+    }
+    setLoading(false);
+  };
+
+  useEffect(() => {
+    void load();
   }, []);
 
   if (loading) return <LoadingState />;
+  if (error) return <ErrorState message={error} onRetry={load} />;
 
   return (
     <div className="space-y-6">
@@ -376,6 +405,7 @@ export function SettingsPage() {
   const [ruleTitle, setRuleTitle] = useState('');
   const [ruleContent, setRuleContent] = useState('');
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     setEditingLabs(laboratories);
@@ -384,14 +414,18 @@ export function SettingsPage() {
         .from('laboratory_rules')
         .select('*')
         .order('sort_order', { ascending: true })
-        .then(({ data }) => setRules((data ?? []) as LaboratoryRule[]));
+        .then(({ data, error: err }) => {
+          if (err) setError(err.message);
+          else setRules((data ?? []) as LaboratoryRule[]);
+        });
     }
   }, [laboratories]);
 
   const saveLab = async (lab: Laboratory) => {
     if (!supabase) return;
     setSavedMsg(null);
-    const { error } = await supabase
+    setError(null);
+    const { error: err } = await supabase
       .from('laboratories')
       .update({
         name: lab.name,
@@ -405,25 +439,33 @@ export function SettingsPage() {
         operating_hours: lab.operating_hours,
       })
       .eq('id', lab.id);
-    if (!error) {
-      setSavedMsg(`Pengaturan ${lab.code} berhasil disimpan.`);
-      await reloadLabs();
+    if (err) {
+      setError(err.message);
+      return;
     }
+    setSavedMsg(`Pengaturan ${lab.code} berhasil disimpan.`);
+    await reloadLabs();
   };
 
   const addRule = async (e: FormEvent) => {
     e.preventDefault();
     if (!supabase) return;
-    await supabase.from('laboratory_rules').insert({
+    setError(null);
+    const { error: insErr } = await supabase.from('laboratory_rules').insert({
       title: ruleTitle.trim(),
       content: ruleContent.trim(),
       sort_order: rules.length + 1,
       is_published: true,
     });
+    if (insErr) {
+      setError(insErr.message);
+      return;
+    }
     setRuleTitle('');
     setRuleContent('');
-    const { data } = await supabase.from('laboratory_rules').select('*').order('sort_order');
-    setRules((data ?? []) as LaboratoryRule[]);
+    const { data, error: refErr } = await supabase.from('laboratory_rules').select('*').order('sort_order');
+    if (refErr) setError(refErr.message);
+    else setRules((data ?? []) as LaboratoryRule[]);
   };
 
   return (
@@ -435,6 +477,7 @@ export function SettingsPage() {
         </p>
       </div>
 
+      {error ? <ErrorState message={error} /> : null}
       {savedMsg ? (
         <div className="rounded-xl border border-emerald-500/40 bg-emerald-950/30 p-3 text-xs text-emerald-200">
           {savedMsg}
