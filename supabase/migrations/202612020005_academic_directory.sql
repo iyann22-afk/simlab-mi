@@ -17,7 +17,7 @@ create table if not exists public.students (
   updated_at timestamptz not null default timezone('utc', now()),
   constraint students_nim_not_blank check (btrim(nim) <> ''),
   constraint students_full_name_not_blank check (btrim(full_name) <> ''),
-  constraint chk_students_cohort_year check (cohort_year in (2024, 2025, 2026)),
+  constraint chk_students_cohort_year check (cohort_year between 2000 and 2100),
   constraint chk_students_status check (status in ('aktif', 'nonaktif', 'lulus'))
 );
 
@@ -123,7 +123,8 @@ drop policy if exists "lecturers_read" on public.lecturers;
 create policy "lecturers_read" on public.lecturers
   for select to authenticated
   using (
-    public.has_any_role('super_admin', 'admin_lab', 'kepala_lab', 'kaprodi', 'kajur', 'dosen')
+    public.has_any_role('super_admin', 'admin_lab')
+    or (user_id = auth.uid() and public.has_any_role('dosen'))
   );
 
 drop policy if exists "lecturers_write" on public.lecturers;
@@ -222,6 +223,7 @@ declare
   v_active boolean;
   v_row jsonb;
   v_nim text;
+  v_cohort_year integer;
   v_existing_id uuid;
   v_inserted integer := 0;
   v_updated integer := 0;
@@ -254,6 +256,17 @@ begin
     end if;
 
     begin
+      v_cohort_year := nullif(btrim(coalesce(v_row ->> 'cohort_year', '')), '')::integer;
+      if v_cohort_year is null or v_cohort_year not between 2000 and 2100 then
+        v_failed := v_failed + 1;
+        v_errors := v_errors || jsonb_build_object(
+          'rowNumber', v_row -> 'rowNumber',
+          'identifier', v_nim,
+          'reason', 'Angkatan harus berupa bilangan bulat 2000-2100'
+        );
+        continue;
+      end if;
+
       select id into v_existing_id
       from public.students
       where lower(btrim(nim)) = lower(v_nim)
@@ -264,7 +277,7 @@ begin
           update public.students
           set nim = v_nim,
               full_name = btrim(v_row ->> 'full_name'),
-              cohort_year = (v_row ->> 'cohort_year')::integer,
+              cohort_year = v_cohort_year,
               class_name = nullif(btrim(coalesce(v_row ->> 'class_name', '')), ''),
               study_program = coalesce(nullif(btrim(coalesce(v_row ->> 'study_program', '')), ''), 'D3 Manajemen Informatika'),
               status = coalesce(nullif(lower(btrim(coalesce(v_row ->> 'status', ''))), ''), 'aktif'),
@@ -280,7 +293,7 @@ begin
         ) values (
           v_nim,
           btrim(v_row ->> 'full_name'),
-          (v_row ->> 'cohort_year')::integer,
+          v_cohort_year,
           nullif(btrim(coalesce(v_row ->> 'class_name', '')), ''),
           coalesce(nullif(btrim(coalesce(v_row ->> 'study_program', '')), ''), 'D3 Manajemen Informatika'),
           coalesce(nullif(lower(btrim(coalesce(v_row ->> 'status', ''))), ''), 'aktif'),

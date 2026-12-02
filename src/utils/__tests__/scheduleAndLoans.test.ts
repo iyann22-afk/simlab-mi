@@ -148,6 +148,15 @@ describe('SQL Migration 202612020006 SILABSMI Integrity & RLS', () => {
     expect(migration0006Sql).toContain("'S.T.'");
     expect(migration0006Sql).toContain('grant select, insert, update, delete on table public.technicians to authenticated;');
     expect(migration0006Sql).toContain('alter table public.technicians enable row level security;');
+    const technicianReadStart = migration0006Sql.indexOf('create policy "technicians_read"');
+    const technicianWriteStart = migration0006Sql.indexOf('drop policy if exists "technicians_write"', technicianReadStart);
+    const technicianReadPolicy = migration0006Sql.slice(technicianReadStart, technicianWriteStart);
+    expect(technicianReadPolicy).toContain("public.has_any_role('super_admin', 'admin_lab')");
+    expect(technicianReadPolicy).toContain('user_id = auth.uid()');
+    expect(technicianReadPolicy).toContain("public.has_any_role('teknisi')");
+    for (const disallowedRole of ['kepala_lab', 'kaprodi', 'kajur', 'dosen']) {
+      expect(technicianReadPolicy).not.toContain(`'${disallowedRole}'`);
+    }
     expect(migration0006Sql).not.toMatch(/grant\s+\w+\s+on\s+.*\s+to\s+anon/i);
   });
 
@@ -160,7 +169,7 @@ describe('SQL Migration 202612020006 SILABSMI Integrity & RLS', () => {
     expect(migration0006Sql).toContain("'SOP-SMK3-016-2026'");
     expect(migration0006Sql).toContain("status = 'diterbitkan'");
 
-    expect(migration0006Sql).toContain('Jadwal tidak di-seed dari sumber jadwal.html yang belum tersedia untuk diverifikasi.');
+    expect(migration0006Sql).toContain('Jadwal tidak di-seed; sumber lokal perlu diverifikasi pemilik sebelum impor operasional.');
     expect(migration0006Sql).toContain('create or replace function public.import_lab_schedules_batch');
     expect(migration0006Sql).not.toContain('Seed idempoten 28 sesi');
     expect(migration0006Sql).not.toContain('jadwal.html (Draf Semester Ganjil 2026/2027)');

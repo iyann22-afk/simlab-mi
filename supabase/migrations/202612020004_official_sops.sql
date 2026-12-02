@@ -3,10 +3,10 @@ do $$
 begin
   insert into public.sop_categories (code, name, description, sort_order)
   values
-    ('SOP-01', 'SOP Pemakaian Komputer Saat Praktikum', 'Prosedur penggunaan komputer laboratorium pada saat kegiatan praktikum berlangsung', 1),
-    ('SOP-02', 'SOP Mengakhiri Penggunaan Komputer', 'Prosedur penyelesaian penggunaan perangkat komputer, pengisian form pemakaian, dan kerapian ruang', 2),
-    ('SOP-03', 'SOP Peminjaman Ruangan', 'Prosedur peminjaman ruangan untuk perkuliahan tidak terjadwal, ujian pegawai, seminar TA, seminar PUM, dan kegiatan lainnya', 3),
-    ('SOP-04', 'SOP Pemeriksaan Perangkat oleh Teknisi', 'Prosedur pemeriksaan histori perangkat, perawatan, dan pengajuan penggantian atau penambahan alat', 4)
+    ('SOP-LAB-01', 'SOP Pemakaian Komputer Saat Praktikum', 'Prosedur penggunaan komputer laboratorium pada saat kegiatan praktikum berlangsung', 11),
+    ('SOP-LAB-02', 'SOP Mengakhiri Penggunaan Komputer', 'Prosedur penyelesaian penggunaan perangkat komputer, pengisian form pemakaian, dan kerapian ruang', 12),
+    ('SOP-LAB-03', 'SOP Peminjaman Ruangan', 'Prosedur peminjaman ruangan untuk perkuliahan tidak terjadwal, ujian pegawai, seminar TA, seminar PUM, dan kegiatan lainnya', 13),
+    ('SOP-LAB-04', 'SOP Pemeriksaan Perangkat oleh Teknisi', 'Prosedur pemeriksaan histori perangkat, perawatan, dan pengajuan penggantian atau penambahan alat', 14)
   on conflict (code) do nothing;
 
   if exists (
@@ -24,7 +24,7 @@ begin
     (
       'SOP-LAB-01',
       'SOP Pemakaian Komputer pada Saat Praktikum',
-      (select id from public.sop_categories where code = 'SOP-01'),
+      (select id from public.sop_categories where code = 'SOP-LAB-01'),
       null,
       'Menjadi pedoman penggunaan komputer di Laboratorium Software saat praktikum agar kegiatan berjalan tertib dan kondisi perangkat tetap terpantau.',
       'Laboratorium Software 1 dan Laboratorium Software 2 (Gedung Sakura Lantai 2)',
@@ -46,7 +46,7 @@ begin
     (
       'SOP-LAB-02',
       'SOP Mengakhiri Penggunaan Komputer',
-      (select id from public.sop_categories where code = 'SOP-02'),
+      (select id from public.sop_categories where code = 'SOP-LAB-02'),
       null,
       'Memastikan seluruh perangkat komputer dimatikan dengan prosedur yang benar, ruang kembali rapi, dan pemakaian tercatat pada Form Pemakaian Laboratorium Online.',
       'Laboratorium Software 1 dan Laboratorium Software 2 (Gedung Sakura Lantai 2)',
@@ -67,7 +67,7 @@ begin
     (
       'SOP-LAB-03',
       'SOP Peminjaman Ruangan (Perkuliahan Tidak Terjadwal, Ujian Pegawai, Seminar TA, Seminar PUM, dll)',
-      (select id from public.sop_categories where code = 'SOP-03'),
+      (select id from public.sop_categories where code = 'SOP-LAB-03'),
       null,
       'Mengatur alur pengecekan slot jadwal, pengisian form peminjaman ruangan, persetujuan Kepala Lab, dan tindak lanjut balasan oleh Teknisi.',
       'Laboratorium Software 1 dan Laboratorium Software 2 (Gedung Sakura Lantai 2)',
@@ -88,7 +88,7 @@ begin
     (
       'SOP-LAB-04',
       'SOP Pemeriksaan Perangkat oleh Teknisi',
-      (select id from public.sop_categories where code = 'SOP-04'),
+      (select id from public.sop_categories where code = 'SOP-LAB-04'),
       null,
       'Menjamin pemeriksaan berkala, perawatan, serta pengajuan penggantian atau penambahan perangkat laboratorium berjalan terdokumentasi hingga ke UTP LAB Polinela.',
       'Laboratorium Software 1 dan Laboratorium Software 2 (Gedung Sakura Lantai 2)',

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import schemaSql from '../../../supabase/migrations/202612020001_initial_schema.sql?raw';
 import securitySql from '../../../supabase/migrations/202612020002_rls_and_security.sql?raw';
+import featureSql from '../../../supabase/migrations/202612020006_silabmi_directory_schedules_loans.sql?raw';
 import edgeSopFn from '../../../supabase/functions/download-published-sop/index.ts?raw';
 
 describe('SQL Security & RLS Regression Assertions (Findings 1-9, 12)', () => {
@@ -12,6 +13,22 @@ describe('SQL Security & RLS Regression Assertions (Findings 1-9, 12)', () => {
     expect(securitySql).toContain('revoke all on function public.bootstrap_first_super_admin');
     expect(securitySql).toContain('revoke all on function public.log_client_audit');
     expect(securitySql).not.toMatch(/v_role\s+not\s+in\s*\(/i);
+  });
+
+  it('keeps role predicates available to policy evaluation and revokes trigger-only SECURITY DEFINER calls', () => {
+    expect(securitySql).toContain('revoke all on function public.current_app_role() from public, anon, authenticated;');
+    expect(securitySql).toContain('grant execute on function public.has_any_role(public.app_role[]) to anon, authenticated;');
+    for (const fn of [
+      'handle_new_user',
+      'prevent_self_role_escalation',
+      'guard_inventory_update',
+      'prevent_schedule_booking_overlap',
+    ]) {
+      expect(securitySql).toContain(`revoke all on function public.${fn}() from public, anon, authenticated;`);
+    }
+    expect(featureSql).toContain(
+      'revoke all on function public.prevent_schedule_booking_overlap() from public, anon, authenticated;'
+    );
   });
 
   it('Finding 2: locks SOP status changes and approvals/revisions behind transition_sop_status RPC', () => {

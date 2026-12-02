@@ -274,7 +274,7 @@ export function DirectoryImportModal({
           </p>
           <p className="text-[11px] text-slate-400">
             {isStudents
-              ? 'Kolom wajib: nim, nama_lengkap, angkatan (2024/2025/2026). Opsional: kelas, program_studi, status.'
+              ? 'Kolom wajib: nim, nama_lengkap, angkatan (bilangan bulat 2000–2100). Opsional: kelas, program_studi, status.'
               : 'Kolom wajib: nama_lengkap. Opsional: kode_dosen, nip, nidn, gelar_akademik, pendidikan, jabatan_akademik, bidang_ilmu, email_institusi, status.'}
           </p>
           <input

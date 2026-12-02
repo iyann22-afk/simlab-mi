@@ -25,6 +25,12 @@ as $$
   select coalesce(public.current_app_role() = any(allowed), false);
 $$;
 
+-- Policy expressions use this predicate for public and authenticated reads.
+-- The underlying role lookup remains internal.
+revoke all on function public.current_app_role() from public, anon, authenticated;
+revoke all on function public.has_any_role(public.app_role[]) from public, anon, authenticated;
+grant execute on function public.has_any_role(public.app_role[]) to anon, authenticated;
+
 -- 2. Auth user sync trigger (always defaults new users to mahasiswa)
 create or replace function public.handle_new_user()
 returns trigger
@@ -44,6 +50,8 @@ begin
   return new;
 end;
 $$;
+
+revoke all on function public.handle_new_user() from public, anon, authenticated;
 
 drop trigger if exists on_auth_user_created on auth.users;
 create trigger on_auth_user_created
@@ -69,6 +77,8 @@ begin
   return new;
 end;
 $$;
+
+revoke all on function public.prevent_self_role_escalation() from public, anon, authenticated;
 
 drop trigger if exists trg_profiles_role_guard on public.profiles;
 create trigger trg_profiles_role_guard
@@ -200,6 +210,8 @@ begin
 end;
 $$;
 
+revoke all on function public.guard_inventory_update() from public, anon, authenticated;
+
 drop trigger if exists trg_inventory_guard_update on public.inventory_items;
 create trigger trg_inventory_guard_update
   before update on public.inventory_items
@@ -293,6 +305,8 @@ begin
   return new;
 end;
 $$;
+
+revoke all on function public.prevent_schedule_booking_overlap() from public, anon, authenticated;
 
 drop trigger if exists trg_schedules_overlap on public.schedules;
 create trigger trg_schedules_overlap

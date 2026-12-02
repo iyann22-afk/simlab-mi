@@ -263,7 +263,8 @@ drop policy if exists "technicians_read" on public.technicians;
 create policy "technicians_read" on public.technicians
   for select to authenticated
   using (
-    public.has_any_role('super_admin', 'admin_lab', 'kepala_lab', 'teknisi', 'kaprodi', 'kajur', 'dosen')
+    public.has_any_role('super_admin', 'admin_lab')
+    or (user_id = auth.uid() and public.has_any_role('teknisi'))
   );
 
 drop policy if exists "technicians_write" on public.technicians;
@@ -496,7 +497,7 @@ create policy "schedules_public_read" on public.schedules
     or public.has_any_role('super_admin', 'admin_lab', 'kepala_lab', 'teknisi', 'kaprodi', 'kajur', 'dosen')
   );
 
--- Jadwal tidak di-seed dari sumber jadwal.html yang belum tersedia untuk diverifikasi.
+-- Jadwal tidak di-seed; sumber lokal perlu diverifikasi pemilik sebelum impor operasional.
 -- Gunakan RPC import_lab_schedules_batch setelah sumber resmi diverifikasi; semua baris masuk sebagai draft.
 -- Migration ini tidak mengubah atau menghapus jadwal yang sudah dikelola admin.
 
@@ -652,6 +653,8 @@ begin
 end;
 $$;
 
+revoke all on function public.prevent_schedule_booking_overlap() from public, anon, authenticated;
+
 -- Perbarui get_room_busy_slots agar mencakup jadwal mingguan diterbitkan sesuai periode keberlakuan
 create or replace function public.get_room_busy_slots(
   p_laboratory_id uuid default null,
@@ -674,7 +677,7 @@ as $$
   select 'schedule'::text, s.id, s.laboratory_id, s.schedule_date, s.start_time, s.end_time, s.status::text
   from public.schedules s
   where s.status <> 'dibatalkan'
-    and s.workflow_status in ('disetujui', 'diterbitkan')
+    and s.workflow_status = 'diterbitkan'
     and s.schedule_date is not null
     and (p_laboratory_id is null or s.laboratory_id = p_laboratory_id)
     and (p_date_from is null or s.schedule_date >= p_date_from)
@@ -687,7 +690,7 @@ as $$
     interval '1 day'
   ) as d
   where s.status <> 'dibatalkan'
-    and s.workflow_status in ('disetujui', 'diterbitkan')
+    and s.workflow_status = 'diterbitkan'
     and s.schedule_date is null
     and s.day_of_week is not null
     and s.effective_start_date is not null
@@ -734,7 +737,7 @@ begin
   if v_role is null or v_active is distinct from true then
     raise exception 'Forbidden: akun tidak aktif';
   end if;
-  if not (v_role = any(array['super_admin', 'admin_lab', 'kepala_lab', 'teknisi', 'kaprodi', 'kajur', 'dosen']::public.app_role[])) then
+  if not (v_role = any(array['super_admin', 'admin_lab']::public.app_role[])) then
     raise exception 'Forbidden';
   end if;
 
@@ -1166,7 +1169,7 @@ create policy "loan_forms_read" on storage.objects
     bucket_id = 'loan-forms'
     and (
       (storage.foldername(name))[1] = auth.uid()::text
-      or public.has_any_role('super_admin', 'admin_lab', 'kepala_lab', 'teknisi', 'kaprodi', 'kajur')
+      or public.has_any_role('super_admin', 'admin_lab', 'kepala_lab', 'teknisi')
     )
   );
 
@@ -1493,10 +1496,10 @@ do $$
 begin
   insert into public.sop_categories (code, name, description, sort_order)
   values (
-    'SOP-05',
+    'SOP-SMK3-016-2026',
     'SOP Pengelolaan & K3 Laboratorium Polinela',
     'SOP Payung SMK3 Pengelolaan Laboratorium di lingkungan Politeknik Negeri Lampung',
-    5
+    15
   )
   on conflict (code) do nothing;
 
@@ -1511,7 +1514,7 @@ begin
   ) values (
     'SOP-SMK3-016-2026',
     'SOP Pengelolaan Laboratorium Politeknik Negeri Lampung',
-    (select id from public.sop_categories where code = 'SOP-05'),
+    (select id from public.sop_categories where code = 'SOP-SMK3-016-2026'),
     null,
     'Menetapkan kerangka pengelolaan laboratorium di Politeknik Negeri Lampung yang terencana, terdokumentasi, aman (SMK3/P2K3), dan berkelanjutan.',
     'Laboratorium Software 1 dan Laboratorium Software 2 (Gedung Sakura) sebagai unit di bawah Jurusan Teknologi Informasi Polinela.',

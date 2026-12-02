@@ -18,7 +18,8 @@ import {
   DEFAULT_STUDY_PROGRAM,
   exportDirectoryRows,
   isValidStudentCohort,
-  STUDENT_COHORTS,
+  MIN_STUDENT_COHORT_YEAR,
+  MAX_STUDENT_COHORT_YEAR,
   STUDENT_STATUS_LABELS,
 } from '../../utils/academicDirectory';
 import { formatDateTimeId, formatSupabaseError, getStatusBadgeClass } from '../../utils/format';
@@ -41,7 +42,7 @@ interface StudentFormState {
 const EMPTY_FORM: StudentFormState = {
   nim: '',
   full_name: '',
-  cohort_year: STUDENT_COHORTS[0],
+  cohort_year: new Date().getFullYear(),
   class_name: '',
   study_program: DEFAULT_STUDY_PROGRAM,
   status: 'aktif',
@@ -144,13 +145,24 @@ export function StudentsPage() {
     return Array.from(unique).sort((a, b) => a.localeCompare(b));
   }, [students]);
 
+  const cohortYears = useMemo(() => {
+    const years = new Set(students.map((student) => student.cohort_year));
+    const currentYear = new Date().getFullYear();
+    if (currentYear >= MIN_STUDENT_COHORT_YEAR && currentYear <= MAX_STUDENT_COHORT_YEAR) {
+      years.add(currentYear);
+    }
+    if (currentYear + 1 >= MIN_STUDENT_COHORT_YEAR && currentYear + 1 <= MAX_STUDENT_COHORT_YEAR) {
+      years.add(currentYear + 1);
+    }
+    return Array.from(years).sort((a, b) => b - a);
+  }, [students]);
+
   const summary = useMemo(() => {
     const byCohort: Record<number, number> = {};
-    for (const year of STUDENT_COHORTS) byCohort[year] = 0;
     let activeCount = 0;
     let inactiveOrGradCount = 0;
     for (const s of students) {
-      if (s.cohort_year in byCohort) byCohort[s.cohort_year] += 1;
+      byCohort[s.cohort_year] = (byCohort[s.cohort_year] ?? 0) + 1;
       if (s.status === 'aktif') activeCount += 1;
       else inactiveOrGradCount += 1;
     }
@@ -190,7 +202,10 @@ export function StudentsPage() {
     setEditing(null);
     setForm({
       ...EMPTY_FORM,
-      cohort_year: cohortFilter === 'ALL' ? STUDENT_COHORTS[0] : cohortFilter,
+      cohort_year:
+        cohortFilter !== 'ALL' && isValidStudentCohort(cohortFilter)
+          ? cohortFilter
+          : new Date().getFullYear(),
     });
     setFormError(null);
     setModalOpen(true);
@@ -230,7 +245,9 @@ export function StudentsPage() {
       return;
     }
     if (!isValidStudentCohort(cohortYear)) {
-      setFormError(`Angkatan wajib dipilih (${STUDENT_COHORTS.join(', ')}).`);
+      setFormError(
+        `Angkatan harus berupa bilangan bulat ${MIN_STUDENT_COHORT_YEAR}–${MAX_STUDENT_COHORT_YEAR}.`
+      );
       return;
     }
 
@@ -419,7 +436,7 @@ export function StudentsPage() {
 
       {/* Ringkasan per angkatan & status */}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-        {STUDENT_COHORTS.map((year) => (
+        {cohortYears.map((year) => (
           <button
             key={year}
             type="button"
@@ -483,7 +500,7 @@ export function StudentsPage() {
         >
           Semua Angkatan ({students.length})
         </button>
-        {STUDENT_COHORTS.map((year) => (
+        {cohortYears.map((year) => (
           <button
             key={year}
             type="button"
@@ -712,17 +729,16 @@ export function StudentsPage() {
             </label>
             <label className="space-y-1">
               <span className="text-slate-300">Angkatan *</span>
-              <select
+              <input
+                type="number"
+                min={MIN_STUDENT_COHORT_YEAR}
+                max={MAX_STUDENT_COHORT_YEAR}
+                step={1}
+                required
                 value={form.cohort_year}
                 onChange={(e) => setForm({ ...form, cohort_year: Number(e.target.value) })}
                 className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white"
-              >
-                {STUDENT_COHORTS.map((year) => (
-                  <option key={year} value={year}>
-                    {year}
-                  </option>
-                ))}
-              </select>
+              />
             </label>
           </div>
 

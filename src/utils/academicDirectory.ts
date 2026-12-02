@@ -1,12 +1,8 @@
 import * as XLSX from 'xlsx';
 import type { LecturerStatus, StudentStatus } from '../types/database';
 
-/**
- * Daftar angkatan resmi yang didukung saat ini.
- * Untuk menambah angkatan baru di masa depan, tambahkan tahun pada array ini
- * dan perbarui constraint chk_students_cohort_year di database.
- */
-export const STUDENT_COHORTS = [2024, 2025, 2026] as const;
+export const MIN_STUDENT_COHORT_YEAR = 2000;
+export const MAX_STUDENT_COHORT_YEAR = 2100;
 
 export const DEFAULT_STUDY_PROGRAM = 'D3 Manajemen Informatika';
 
@@ -124,7 +120,11 @@ function pickField(row: Record<string, unknown>, keys: string[]): string {
 }
 
 export function isValidStudentCohort(year: number): boolean {
-  return (STUDENT_COHORTS as readonly number[]).includes(year);
+  return (
+    Number.isInteger(year) &&
+    year >= MIN_STUDENT_COHORT_YEAR &&
+    year <= MAX_STUDENT_COHORT_YEAR
+  );
 }
 
 export function isValidInstitutionalEmail(email: string): boolean {
@@ -198,8 +198,10 @@ export function parseStudentImportRows(
 
     if (!nim) errors.push('NIM wajib diisi');
     if (!fullName) errors.push('Nama lengkap wajib diisi');
-    if (!cohortRaw || !Number.isInteger(cohortNum) || !isValidStudentCohort(cohortNum)) {
-      errors.push(`Angkatan wajib salah satu dari: ${STUDENT_COHORTS.join(', ')}`);
+    if (!cohortRaw || !isValidStudentCohort(cohortNum)) {
+      errors.push(
+        `Angkatan harus berupa bilangan bulat ${MIN_STUDENT_COHORT_YEAR}–${MAX_STUDENT_COHORT_YEAR}`
+      );
     }
     if (!mappedStatus) {
       errors.push(`Status "${statusRaw}" tidak valid (gunakan Aktif, Nonaktif, atau Lulus)`);
@@ -391,17 +393,7 @@ export function parseLecturerSpreadsheet(
 }
 
 export function downloadStudentTemplate(format: 'xlsx' | 'csv' = 'xlsx'): void {
-  const sampleRow = {
-    nim: 'CONTOH-24753001',
-    nama_lengkap: 'Contoh Nama Mahasiswa (Ganti dengan data aktual)',
-    angkatan: 2024,
-    kelas: 'MI 1A',
-    program_studi: DEFAULT_STUDY_PROGRAM,
-    status: 'Aktif',
-  };
-  const ws = XLSX.utils.json_to_sheet([sampleRow], {
-    header: [...STUDENT_TEMPLATE_HEADERS],
-  });
+  const ws = XLSX.utils.aoa_to_sheet([[...STUDENT_TEMPLATE_HEADERS]]);
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'Template_Mahasiswa');
   if (format === 'csv') {

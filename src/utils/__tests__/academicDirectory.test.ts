@@ -5,11 +5,12 @@ import type { AppRole } from '../../types/database';
 import {
   DEFAULT_STUDY_PROGRAM,
   isValidStudentCohort,
+  MAX_STUDENT_COHORT_YEAR,
+  MIN_STUDENT_COHORT_YEAR,
   parseLecturerImportRows,
   parseLecturerSpreadsheet,
   parseStudentImportRows,
   parseStudentSpreadsheet,
-  STUDENT_COHORTS,
 } from '../academicDirectory';
 import { hasPermission } from '../rbac';
 
@@ -43,13 +44,16 @@ describe('Academic Directory RBAC Permissions (all 8 roles)', () => {
 });
 
 describe('Student Directory Import, Cohort & Duplicate Validation', () => {
-  it('supports only cohorts 2024, 2025, 2026 by default', () => {
-    expect([...STUDENT_COHORTS]).toEqual([2024, 2025, 2026]);
+  it('accepts integer cohorts from 2000 through 2100 without a static year list', () => {
+    expect(MIN_STUDENT_COHORT_YEAR).toBe(2000);
+    expect(MAX_STUDENT_COHORT_YEAR).toBe(2100);
+    expect(isValidStudentCohort(2000)).toBe(true);
     expect(isValidStudentCohort(2024)).toBe(true);
-    expect(isValidStudentCohort(2025)).toBe(true);
-    expect(isValidStudentCohort(2026)).toBe(true);
-    expect(isValidStudentCohort(2023)).toBe(false);
-    expect(isValidStudentCohort(2027)).toBe(false);
+    expect(isValidStudentCohort(2027)).toBe(true);
+    expect(isValidStudentCohort(2100)).toBe(true);
+    expect(isValidStudentCohort(1999)).toBe(false);
+    expect(isValidStudentCohort(2101)).toBe(false);
+    expect(isValidStudentCohort(2027.5)).toBe(false);
   });
 
   it('validates required fields, cohorts, duplicates in file and existing DB NIMs', () => {
@@ -77,7 +81,7 @@ describe('Student Directory Import, Cohort & Duplicate Validation', () => {
         {
           nim: '23753009',
           nama_lengkap: 'Uji Angkatan Salah',
-          angkatan: '2023',
+          angkatan: '1999',
         },
         {
           nim: '',
@@ -98,7 +102,7 @@ describe('Student Directory Import, Cohort & Duplicate Validation', () => {
     expect(result.rows[1].validationStatus).toBe('duplicate');
     expect(result.rows[1].status).toBe('lulus');
     expect(result.rows[2].errors).toContain('NIM ganda di dalam file');
-    expect(result.rows[3].errors[0]).toContain('2024, 2025, 2026');
+    expect(result.rows[3].errors[0]).toContain('2000–2100');
     expect(result.rows[4].errors.length).toBeGreaterThanOrEqual(3);
   });
 
@@ -107,7 +111,7 @@ describe('Student Directory Import, Cohort & Duplicate Validation', () => {
       {
         nim: '26753010',
         nama_lengkap: 'Uji XLSX Mahasiswa',
-        angkatan: 2026,
+        angkatan: 2027,
         kelas: 'MI 1B',
         program_studi: DEFAULT_STUDY_PROGRAM,
         status: 'Aktif',
@@ -120,7 +124,7 @@ describe('Student Directory Import, Cohort & Duplicate Validation', () => {
     const parsed = parseStudentSpreadsheet(buffer, new Set());
     expect(parsed.validCount).toBe(1);
     expect(parsed.rows[0].nim).toBe('26753010');
-    expect(parsed.rows[0].cohort_year).toBe(2026);
+    expect(parsed.rows[0].cohort_year).toBe(2027);
   });
 });
 
@@ -219,8 +223,18 @@ describe('SQL Migration & RLS Hardening (202612020005_academic_directory)', () =
     expect(directoryMigrationSql).toContain("public.has_any_role('super_admin', 'admin_lab')");
     expect(directoryMigrationSql).toContain('create policy "students_write"');
     expect(directoryMigrationSql).toContain('for all to authenticated');
+    const lecturerReadStart = directoryMigrationSql.indexOf('create policy "lecturers_read"');
+    const lecturerWriteStart = directoryMigrationSql.indexOf('drop policy if exists "lecturers_write"', lecturerReadStart);
+    const lecturersReadPolicy = directoryMigrationSql.slice(lecturerReadStart, lecturerWriteStart);
+    expect(lecturersReadPolicy).toContain("public.has_any_role('super_admin', 'admin_lab')");
+    expect(lecturersReadPolicy).toContain('user_id = auth.uid()');
+    expect(lecturersReadPolicy).toContain("public.has_any_role('dosen')");
+    for (const disallowedRole of ['kepala_lab', 'kaprodi', 'kajur', 'teknisi']) {
+      expect(lecturersReadPolicy).not.toContain(`'${disallowedRole}'`);
+    }
     expect(directoryMigrationSql).toContain('on delete set null');
-    expect(directoryMigrationSql).toContain('constraint chk_students_cohort_year check (cohort_year in (2024, 2025, 2026))');
+    expect(directoryMigrationSql).toContain('constraint chk_students_cohort_year check (cohort_year between 2000 and 2100)');
+    expect(directoryMigrationSql).toContain('Angkatan harus berupa bilangan bulat 2000-2100');
     expect(directoryMigrationSql).toContain('revoke all on function public.import_students_batch');
     expect(directoryMigrationSql).toContain('revoke all on function public.import_lecturers_batch');
     expect(directoryMigrationSql).toContain("'students', 'lecturers'");

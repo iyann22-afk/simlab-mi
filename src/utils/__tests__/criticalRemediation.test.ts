@@ -10,6 +10,35 @@ import publicData from '../../services/publicData.ts?raw';
 import sopPage from '../../pages/public/SopPublicPage.tsx?raw';
 
 describe('SILABSMI critical remediation SQL contracts', () => {
+  it('uses isolated SOP category namespaces and does not rewrite existing SOP scopes', () => {
+    for (const code of ['SOP-LAB-01', 'SOP-LAB-02', 'SOP-LAB-03', 'SOP-LAB-04']) {
+      expect(sopMigration).toContain(`'${code}'`);
+      expect(sopMigration).toContain(`where code = '${code}'`);
+      expect(seedSql).toContain(`where code = '${code}'`);
+    }
+    expect(sopMigration).not.toMatch(/where code = 'SOP-0[1-4]'/);
+    expect(featureMigration).toContain("'SOP-SMK3-016-2026'");
+    expect(featureMigration).toContain("where code = 'SOP-SMK3-016-2026'");
+    expect(featureMigration).not.toMatch(/where code = 'SOP-05'/);
+    expect(seedSql).toContain("('SOP-SMK3-016-2026'");
+    expect(seedSql).toContain("('SOP-01',");
+    expect(seedSql).toContain("('SOP-04',");
+    expect(buildingMigration).not.toMatch(/update public\.sop_documents/i);
+  });
+
+  it('keeps the legacy category namespace distinct from the frontend fallback', async () => {
+    const fallback = await import('../../data/officialSops');
+    const categoryCodes = fallback.OFFICIAL_SOP_CATEGORIES.map((category) => category.code);
+    expect(categoryCodes).toEqual([
+      'SOP-LAB-01',
+      'SOP-LAB-02',
+      'SOP-LAB-03',
+      'SOP-LAB-04',
+      'SOP-SMK3-016-2026',
+    ]);
+    expect(new Set(categoryCodes).size).toBe(categoryCodes.length);
+  });
+
   it('preserves existing SOP documents, draft revisions, and approvals', () => {
     const existingDrafts = Array.from({ length: 10 }, (_, i) => `DRAFT-SOP-${String(i + 1).padStart(2, '0')}`);
     expect(existingDrafts).toHaveLength(10);
@@ -48,6 +77,26 @@ describe('SILABSMI critical remediation SQL contracts', () => {
     expect(createRpc).toContain("'dosen', 'kaprodi', 'kajur', 'kepala_lab'");
     expect(createRpc).toContain('Barang inventaris tidak ditemukan');
     expect(createRpc).toContain('Stok "%" tidak mencukupi');
+  });
+
+  it('limits privileged schedule conflict checks and exposes only published schedule slots to general auth callers', () => {
+    const conflictStart = featureMigration.indexOf('create or replace function public.check_lab_schedule_conflicts');
+    const conflictEnd = featureMigration.indexOf('revoke all on function public.check_lab_schedule_conflicts', conflictStart);
+    const conflictRpc = featureMigration.slice(conflictStart, conflictEnd);
+    expect(conflictRpc).toContain("array['super_admin', 'admin_lab']::public.app_role[]");
+
+    const busyStart = featureMigration.indexOf('create or replace function public.get_room_busy_slots');
+    const busyEnd = featureMigration.indexOf('revoke all on function public.get_room_busy_slots', busyStart);
+    const busyRpc = featureMigration.slice(busyStart, busyEnd);
+    expect(busyRpc).toContain("s.workflow_status = 'diterbitkan'");
+    expect(busyRpc).not.toMatch(/workflow_status\s+in\s*\(/i);
+
+    const formsReadStart = featureMigration.indexOf('create policy "loan_forms_read"');
+    const formsUploadStart = featureMigration.indexOf('drop policy if exists "loan_forms_upload"', formsReadStart);
+    const formsReadPolicy = featureMigration.slice(formsReadStart, formsUploadStart);
+    expect(formsReadPolicy).toContain("public.has_any_role('super_admin', 'admin_lab', 'kepala_lab', 'teknisi')");
+    expect(formsReadPolicy).not.toContain("'kaprodi'");
+    expect(formsReadPolicy).not.toContain("'kajur'");
   });
 
   it('reserves available stock once on approval, releases it on rejection or return', async () => {

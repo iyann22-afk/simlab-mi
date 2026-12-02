@@ -16,10 +16,15 @@
    VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_xxxx
    ```
    > Jangan pernah menaruh `service_role` / secret key di `.env.local` atau kode frontend.
-3. Jalankan SQL migration di Supabase SQL Editor secara berurutan:
+3. Untuk database lokal/disposable baru saja, jalankan SQL migration di SQL Editor database tersebut secara berurutan, kemudian jalankan seed:
    - `supabase/migrations/202612020001_initial_schema.sql`
    - `supabase/migrations/202612020002_rls_and_security.sql`
+   - `supabase/migrations/202612020003_rename_building_sakura.sql`
+   - `supabase/migrations/202612020004_official_sops.sql`
+   - `supabase/migrations/202612020005_academic_directory.sql`
+   - `supabase/migrations/202612020006_silabmi_directory_schedules_loans.sql`
    - `supabase/seed.sql`
+   > Jangan jalankan daftar ini langsung di Production. Riwayat migration remote belum cocok dengan file lokal; gunakan `docs/PRODUCTION_MIGRATION_RECONCILIATION.md` dan lakukan rekonsiliasi sebelum perubahan Production apa pun.
 4. Deploy Edge Function untuk unduhan PDF SOP resmi secara publik (`verify_jwt = false` sudah disetel di `supabase/config.toml` karena pengunjung publik menggunakan publishable key tanpa user JWT):
    ```bash
    supabase functions deploy download-published-sop --no-verify-jwt
