@@ -21,7 +21,6 @@ export type Permission =
   | 'inventory.import'
   | 'computers.view'
   | 'computers.write'
-  | 'software.write'
   | 'loans.request'
   | 'loans.process'
   | 'bookings.request'
@@ -34,7 +33,6 @@ export type Permission =
   | 'sop.view_drafts'
   | 'sop.author'
   | 'sop.approve'
-  | 'materials.write'
   | 'announcements.write'
   | 'organization.write'
   | 'reports.view'
@@ -70,7 +68,6 @@ const PERMISSION_MAP: Record<Permission, AppRole[]> = {
   'inventory.import': ['super_admin', 'admin_lab'],
   'computers.view': [...ALL_STAFF_ROLES, 'dosen'],
   'computers.write': ['super_admin', 'admin_lab', 'teknisi'],
-  'software.write': ['super_admin', 'admin_lab', 'teknisi'],
   'loans.request': ['super_admin', 'admin_lab', 'kepala_lab', 'teknisi', 'dosen', 'mahasiswa'],
   'loans.process': ['super_admin', 'admin_lab', 'kepala_lab', 'teknisi'],
   'bookings.request': ['super_admin', 'admin_lab', 'kepala_lab', 'dosen'],
@@ -99,7 +96,6 @@ const PERMISSION_MAP: Record<Permission, AppRole[]> = {
   'sop.view_drafts': ['super_admin', 'admin_lab', 'kepala_lab', 'teknisi'],
   'sop.author': ['super_admin', 'admin_lab'],
   'sop.approve': ['super_admin', 'kepala_lab'],
-  'materials.write': ['super_admin', 'admin_lab', 'dosen'],
   'announcements.write': ['super_admin', 'admin_lab'],
   'organization.write': ['super_admin', 'admin_lab'],
   'reports.view': ALL_STAFF_ROLES,

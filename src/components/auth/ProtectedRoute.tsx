@@ -3,7 +3,7 @@ import { Navigate } from 'react-router-dom';
 import { ShieldAlert } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import type { Permission } from '../../utils/rbac';
-import { LoadingState } from '../common/StateViews';
+import { ErrorState, LoadingState } from '../common/StateViews';
 
 export function ProtectedRoute({
   children,
@@ -12,7 +12,7 @@ export function ProtectedRoute({
   children: ReactNode;
   permission?: Permission;
 }) {
-  const { user, profile, role, loading, can } = useAuth();
+  const { user, profile, profileError, role, loading, can, refreshProfile } = useAuth();
 
   if (loading) {
     return (
@@ -24,6 +24,14 @@ export function ProtectedRoute({
 
   if (!user) {
     return <Navigate to="/login" replace />;
+  }
+
+  if (profileError) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#050a14] px-4">
+        <ErrorState message={profileError} onRetry={() => void refreshProfile()} />
+      </div>
+    );
   }
 
   if (!profile || !profile.is_active || !role) {

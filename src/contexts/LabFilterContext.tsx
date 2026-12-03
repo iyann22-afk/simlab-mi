@@ -10,6 +10,20 @@ interface LabFilterContextValue {
   error: string | null;
   reloadLabs: () => Promise<void>;
   getLabIdByCode: (code: 'SW1' | 'SW2') => string | null;
+  getSelectedLabId: () => string | null;
+}
+
+export function resolveSelectedLabId(
+  selectedLab: LabCode,
+  laboratories: Array<Pick<Laboratory, 'id' | 'code'>>,
+  loadError: string | null
+): string | null {
+  if (selectedLab === 'ALL') return null;
+  const laboratory = laboratories.find((lab) => lab.code === selectedLab);
+  if (!laboratory) {
+    throw new Error(loadError ?? `Laboratorium ${selectedLab} tidak tersedia; data tidak dimuat.`);
+  }
+  return laboratory.id;
 }
 
 const LabFilterContext = createContext<LabFilterContextValue | null>(null);
@@ -45,6 +59,7 @@ export function LabFilterProvider({ children }: { children: ReactNode }) {
 
   const getLabIdByCode = (code: 'SW1' | 'SW2') =>
     laboratories.find((lab) => lab.code === code)?.id ?? null;
+  const getSelectedLabId = () => resolveSelectedLabId(selectedLab, laboratories, error);
 
   return (
     <LabFilterContext.Provider
@@ -56,6 +71,7 @@ export function LabFilterProvider({ children }: { children: ReactNode }) {
         error,
         reloadLabs,
         getLabIdByCode,
+        getSelectedLabId,
       }}
     >
       {children}

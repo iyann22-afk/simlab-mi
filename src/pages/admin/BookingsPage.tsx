@@ -12,7 +12,7 @@ import { ActionReasonDialog, ModalDialog } from '../../components/common/ModalDi
 
 export function BookingsPage() {
   const { profile, can } = useAuth();
-  const { selectedLab, laboratories, getLabIdByCode } = useLabFilter();
+  const { selectedLab, laboratories, getLabIdByCode, getSelectedLabId } = useLabFilter();
   const canRequest = can('bookings.request');
   const canReview = can('bookings.review');
 
@@ -51,7 +51,7 @@ export function BookingsPage() {
     setLoading(true);
     setError(null);
     try {
-      const targetLabId = selectedLab === 'ALL' ? null : getLabIdByCode(selectedLab);
+      const targetLabId = getSelectedLabId();
       let bookQuery = supabase
         .from('room_bookings')
         .select('*, laboratory:laboratories(id, code, name), requester:profiles!room_bookings_requester_id_fkey(id, full_name, email, role)')

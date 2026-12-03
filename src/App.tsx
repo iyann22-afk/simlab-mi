@@ -12,7 +12,6 @@ import { FasilitasPage } from './pages/public/FasilitasPage';
 import { OrganisasiPage } from './pages/public/OrganisasiPage';
 import { JadwalPage } from './pages/public/JadwalPage';
 import { PengumumanPage } from './pages/public/PengumumanPage';
-import { SopPublicPage } from './pages/public/SopPublicPage';
 import { LayananPage } from './pages/public/LayananPage';
 import { LoginPage } from './pages/auth/LoginPage';
 
@@ -64,9 +63,6 @@ const HelpdeskPage = lazy(() =>
 const MaintenancePage = lazy(() =>
   import('./pages/admin/OperationalExtrasPages').then((m) => ({ default: m.MaintenancePage }))
 );
-const SoftwareCatalogPage = lazy(() =>
-  import('./pages/admin/OperationalExtrasPages').then((m) => ({ default: m.SoftwareCatalogPage }))
-);
 const AnnouncementsAdminPage = lazy(() =>
   import('./pages/admin/ContentAndReportsPages').then((m) => ({ default: m.AnnouncementsAdminPage }))
 );
@@ -75,9 +71,6 @@ const AuditLogPage = lazy(() =>
 );
 const GalleriesAdminPage = lazy(() =>
   import('./pages/admin/ContentAndReportsPages').then((m) => ({ default: m.GalleriesAdminPage }))
-);
-const MaterialsPage = lazy(() =>
-  import('./pages/admin/ContentAndReportsPages').then((m) => ({ default: m.MaterialsPage }))
 );
 const ReportsPage = lazy(() =>
   import('./pages/admin/ContentAndReportsPages').then((m) => ({ default: m.ReportsPage }))
@@ -115,7 +108,7 @@ export function App() {
                 <Route path="/organisasi" element={<OrganisasiPage />} />
                 <Route path="/jadwal" element={<JadwalPage />} />
                 <Route path="/pengumuman" element={<PengumumanPage />} />
-                <Route path="/sop" element={<SopPublicPage />} />
+                <Route path="/sop" element={<Navigate to="/layanan" replace />} />
                 <Route path="/layanan" element={<LayananPage />} />
                 <Route path="/login" element={<LoginPage />} />
               </Route>
@@ -159,14 +152,6 @@ export function App() {
                   element={
                     <ProtectedRoute permission="computers.view">
                       <ComputersPage />
-                    </ProtectedRoute>
-                  }
-                />
-                <Route
-                  path="software"
-                  element={
-                    <ProtectedRoute permission="computers.view">
-                      <SoftwareCatalogPage />
                     </ProtectedRoute>
                   }
                 />
@@ -263,14 +248,6 @@ export function App() {
                   element={
                     <ProtectedRoute permission="sop.view_drafts">
                       <SopManagementPage />
-                    </ProtectedRoute>
-                  }
-                />
-                <Route
-                  path="materi"
-                  element={
-                    <ProtectedRoute permission="schedules.view">
-                      <MaterialsPage />
                     </ProtectedRoute>
                   }
                 />

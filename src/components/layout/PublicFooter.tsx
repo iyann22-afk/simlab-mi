@@ -1,6 +1,6 @@
 import { Fragment } from 'react';
 import { Link } from 'react-router-dom';
-import { Building2, FileCheck2, MapPin } from 'lucide-react';
+import { Building2, MapPin } from 'lucide-react';
 import { AppLogo } from '../common/AppLogo';
 import {
   GEDUNG_SAKURA_MAPS_URL,
@@ -78,7 +78,7 @@ export function PublicFooter() {
           </h3>
           <ul className="space-y-2 text-sm">
             <li><Link to="/profil" className="hover:text-cyan-300">Profil Laboratorium</Link></li>
-            <li><Link to="/fasilitas" className="hover:text-cyan-300">Fasilitas &amp; Software</Link></li>
+            <li><Link to="/fasilitas" className="hover:text-cyan-300">Fasilitas Laboratorium</Link></li>
             <li><Link to="/organisasi" className="hover:text-cyan-300">Struktur Organisasi</Link></li>
             <li><Link to="/jadwal" className="hover:text-cyan-300">Jadwal &amp; Tugas Akhir</Link></li>
             <li><Link to="/pengumuman" className="hover:text-cyan-300">Pengumuman</Link></li>
@@ -91,15 +91,9 @@ export function PublicFooter() {
           </h3>
           <ul className="space-y-2 text-sm">
             <li>
-              <Link to="/sop" className="inline-flex items-center gap-1.5 hover:text-cyan-300">
-                <FileCheck2 className="h-3.5 w-3.5 shrink-0 text-teal-400" />
-                <span>SOP &amp; Tata Tertib</span>
-              </Link>
-            </li>
-            <li>
               <Link to="/layanan" className="inline-flex items-center gap-1.5 hover:text-cyan-300">
                 <Building2 className="h-3.5 w-3.5 shrink-0 text-cyan-400" />
-                <span>Peminjaman Ruang</span>
+                <span>Layanan &amp; Poster SOP</span>
               </Link>
             </li>
             <li><Link to="/login" className="hover:text-cyan-300">Portal Pengguna</Link></li>

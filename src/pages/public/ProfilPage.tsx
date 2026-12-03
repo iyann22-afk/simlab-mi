@@ -7,6 +7,17 @@ import { fetchPublicLaboratories, fetchPublicRules } from '../../services/public
 import type { Laboratory, LaboratoryRule } from '../../types/database';
 import { EmptyState, ErrorState, LoadingState } from '../../components/common/StateViews';
 
+const PROGRAM_VISION =
+  'Tahun 2025 menjadi program studi yang menghasilkan sumber daya manusia bermutu, inovatif dan berdaya saing dalam ilmu pengetahuan dan teknologi terapan bidang sistem informasi.';
+
+const PROGRAM_MISSIONS = [
+  'Menyelenggarakan pendidikan vokasi di bidang informatika yang berorientasi pada akhlak mulia, terampil, inovatif, disiplin, mandiri dan berdaya saing.',
+  'Melaksanakan penelitian terapan di bidang informatika untuk meningkatkan kualitas kehidupan masyarakat.',
+  'Melaksanakan pengabdian kepada masyarakat atas dasar tanggung jawab sosial demi kepentingan masyarakat.',
+  'Menjalin kerja sama berkelanjutan dengan pemangku kepentingan dalam rangka peningkatan kualitas tridharma perguruan tinggi.',
+  'Mengembangkan tata kelola organisasi yang sehat dengan manajemen transparan.',
+];
+
 export function ProfilPage() {
   const [labs, setLabs] = useState<Laboratory[]>([]);
   const [rules, setRules] = useState<LaboratoryRule[]>([]);
@@ -57,6 +68,28 @@ export function ProfilPage() {
           <span>· Laboratorium Software 1 &amp; Laboratorium Software 2</span>
         </p>
       </div>
+
+      <section
+        aria-label="Visi dan Misi Program Studi Manajemen Informatika"
+        className="grid gap-6 lg:grid-cols-[0.8fr_1.2fr]"
+      >
+        <div className="surface-panel rounded-3xl p-6 sm:p-8">
+          <h2 className="inline-flex items-center gap-2 font-display text-xl font-bold text-white">
+            <Compass className="h-5 w-5 text-cyan-300" /> Visi
+          </h2>
+          <p className="mt-4 text-sm leading-relaxed text-slate-300">{PROGRAM_VISION}</p>
+        </div>
+        <div className="surface-panel rounded-3xl p-6 sm:p-8">
+          <h2 className="inline-flex items-center gap-2 font-display text-xl font-bold text-white">
+            <Target className="h-5 w-5 text-teal-300" /> Misi
+          </h2>
+          <ol className="mt-4 list-decimal space-y-3 pl-5 text-sm leading-relaxed text-slate-300">
+            {PROGRAM_MISSIONS.map((mission) => (
+              <li key={mission}>{mission}</li>
+            ))}
+          </ol>
+        </div>
+      </section>
 
       {loading ? (
         <LoadingState />
@@ -116,22 +149,6 @@ export function ProfilPage() {
               </div>
 
               <div className="space-y-3 text-sm">
-                {lab.vision ? (
-                  <div>
-                    <h3 className="inline-flex items-center gap-1.5 font-display text-xs font-semibold uppercase tracking-wider text-cyan-300">
-                      <Compass className="h-3.5 w-3.5" /> Visi
-                    </h3>
-                    <p className="mt-1 text-slate-300">{lab.vision}</p>
-                  </div>
-                ) : null}
-                {lab.mission ? (
-                  <div>
-                    <h3 className="inline-flex items-center gap-1.5 font-display text-xs font-semibold uppercase tracking-wider text-teal-300">
-                      <Target className="h-3.5 w-3.5" /> Misi
-                    </h3>
-                    <p className="mt-1 whitespace-pre-line text-slate-300">{lab.mission}</p>
-                  </div>
-                ) : null}
                 {lab.objectives ? (
                   <div>
                     <h3 className="font-display text-xs font-semibold uppercase tracking-wider text-slate-300">

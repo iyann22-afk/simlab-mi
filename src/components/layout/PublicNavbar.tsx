@@ -12,7 +12,6 @@ const NAV_LINKS = [
   { to: '/organisasi', label: 'Organisasi' },
   { to: '/jadwal', label: 'Jadwal' },
   { to: '/pengumuman', label: 'Pengumuman' },
-  { to: '/sop', label: 'SOP' },
   { to: '/layanan', label: 'Layanan' },
 ];
 

@@ -26,7 +26,7 @@ const EMPTY_FORM = {
 
 export function ComputersPage() {
   const { profile, role, can } = useAuth();
-  const { selectedLab, laboratories, getLabIdByCode } = useLabFilter();
+  const { selectedLab, laboratories, getLabIdByCode, getSelectedLabId } = useLabFilter();
   const canWrite = can('computers.write');
 
   const [items, setItems] = useState<ComputerSpec[]>([]);
@@ -47,7 +47,7 @@ export function ComputersPage() {
     setLoading(true);
     setError(null);
     try {
-      const targetLabId = selectedLab === 'ALL' ? null : getLabIdByCode(selectedLab);
+      const targetLabId = getSelectedLabId();
       let query = supabase
         .from('computer_specs')
         .select('*, laboratory:laboratories(id, code, name)')

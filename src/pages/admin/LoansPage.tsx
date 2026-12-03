@@ -19,7 +19,7 @@ const ALLOWED_FORM_EXTS = new Set(['pdf', 'png', 'jpg', 'jpeg', 'webp']);
 
 export function LoansPage({ mode = 'peminjaman' }: { mode?: 'peminjaman' | 'pengembalian' }) {
   const { profile, role } = useAuth();
-  const { selectedLab, laboratories, getLabIdByCode } = useLabFilter();
+  const { selectedLab, laboratories, getLabIdByCode, getSelectedLabId } = useLabFilter();
 
   const [loans, setLoans] = useState<Loan[]>([]);
   const [borrowableItems, setBorrowableItems] = useState<InventoryItem[]>([]);
@@ -54,7 +54,7 @@ export function LoansPage({ mode = 'peminjaman' }: { mode?: 'peminjaman' | 'peng
     setLoading(true);
     setError(null);
     try {
-      const targetLabId = selectedLab === 'ALL' ? null : getLabIdByCode(selectedLab);
+      const targetLabId = getSelectedLabId();
       let loanQuery = supabase
         .from('loans')
         .select(

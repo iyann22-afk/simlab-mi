@@ -4,9 +4,7 @@ import { motion, useReducedMotion, useScroll, useTransform } from 'motion/react'
 import {
   ArrowRight,
   Calendar,
-  Cpu,
   FileCheck2,
-  HardDrive,
   Layers,
   MapPin,
   Megaphone,
@@ -14,33 +12,33 @@ import {
   Network,
   PackageCheck,
   Shield,
-  Users,
+  Tv,
+  Wifi,
   Wrench,
 } from 'lucide-react';
 import gedungSakuraImg from '../../assets/gedung-sakura.jpg';
 import labSoftware1Img from '../../assets/lab-software-1.jpg';
 import labSoftware2Img from '../../assets/lab-software-2.jpg';
-import labHardwareImg from '../../assets/lab-hardware-iot.jpg';
-import labNetworkImg from '../../assets/lab-network-rack.jpg';
 import { GEDUNG_SAKURA_MAPS_URL, normalizeBuildingName } from '../../data/officialContacts';
+import {
+  summarizeVerifiedFacilities,
+  VERIFIED_LAB_FACILITIES,
+  VERIFIED_SHARED_NETWORK,
+} from '../../data/verifiedFacilities';
 import {
   fetchPublicAnnouncements,
   fetchPublicGalleries,
   fetchPublicLaboratories,
-  fetchPublicLabSummary,
-  fetchPublicOrganization,
   fetchPublicSchedules,
-  type PublicLabSummary,
 } from '../../services/publicData';
 import type {
   Announcement,
   GalleryItem,
   Laboratory,
-  OrganizationMember,
   ScheduleItem,
 } from '../../types/database';
 import { ACTIVITY_TYPE_LABELS, formatDateId, formatSupabaseError, formatTimeRange } from '../../utils/format';
-import { EmptyState, ErrorState, LoadingState } from '../../components/common/StateViews';
+import { EmptyState, ErrorState } from '../../components/common/StateViews';
 
 function RevealSection({
   children,
@@ -66,18 +64,20 @@ function RevealSection({
   );
 }
 
+const ORGANIZATION_HIERARCHY = [
+  { title: 'Ketua Jurusan', name: 'Dr. Ir. Septafiansyah Dwi Putra, S.T., M.T., IPM., ASEAN Eng' },
+  { title: 'Ketua Program Studi', name: 'Akhmad Jayadi, S.Kom., M.Cs' },
+  { title: 'Kepala Laboratorium', name: 'Rima Maulini, S.Kom., M.Kom' },
+  { title: 'Teknisi Lab Software', name: 'Muhammad Abyan Hamid Enanie, S.T.' },
+];
+
 export function HomePage() {
   const heroRef = useRef<HTMLDivElement | null>(null);
-  const facilityRef = useRef<HTMLDivElement | null>(null);
   const prefersReduced = useReducedMotion();
 
   const { scrollYProgress: heroProgress } = useScroll({
     target: heroRef,
     offset: ['start start', 'end start'],
-  });
-  const { scrollYProgress: facilityProgress } = useScroll({
-    target: facilityRef,
-    offset: ['start end', 'end start'],
   });
 
   // Multi-layer parallax transforms (disabled automatically if prefers-reduced-motion)
@@ -85,13 +85,10 @@ export function HomePage() {
   const gridMidY = useTransform(heroProgress, [0, 1], prefersReduced ? [0, 0] : [0, 55]);
   const heroCardY = useTransform(heroProgress, [0, 1], prefersReduced ? [0, 0] : [0, -48]);
   const heroTextY = useTransform(heroProgress, [0, 1], prefersReduced ? [0, 0] : [0, -24]);
-  const facilityImgY = useTransform(facilityProgress, [0, 1], prefersReduced ? [0, 0] : [-28, 28]);
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [labs, setLabs] = useState<Laboratory[]>([]);
-  const [summary, setSummary] = useState<PublicLabSummary[]>([]);
-  const [orgMembers, setOrgMembers] = useState<OrganizationMember[]>([]);
   const [schedules, setSchedules] = useState<ScheduleItem[]>([]);
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
   const [galleries, setGalleries] = useState<GalleryItem[]>([]);
@@ -102,23 +99,15 @@ export function HomePage() {
     try {
       const results = await Promise.allSettled([
         fetchPublicLaboratories(),
-        fetchPublicLabSummary(),
-        fetchPublicOrganization(),
         fetchPublicSchedules(6, true),
         fetchPublicAnnouncements(4),
         fetchPublicGalleries(6),
       ]);
-      const [labRes, summaryRes, orgRes, schedRes, annRes, galRes] = results;
+      const [labRes, schedRes, annRes, galRes] = results;
       const errors: string[] = [];
 
       if (labRes.status === 'fulfilled') setLabs(labRes.value);
       else errors.push(formatSupabaseError(labRes.reason, 'Gagal memuat laboratorium'));
-
-      if (summaryRes.status === 'fulfilled') setSummary(summaryRes.value);
-      else errors.push(formatSupabaseError(summaryRes.reason, 'Gagal memuat ringkasan laboratorium'));
-
-      if (orgRes.status === 'fulfilled') setOrgMembers(orgRes.value);
-      else errors.push(formatSupabaseError(orgRes.reason, 'Gagal memuat struktur organisasi'));
 
       if (schedRes.status === 'fulfilled') setSchedules(schedRes.value);
       else errors.push(formatSupabaseError(schedRes.reason, 'Gagal memuat jadwal'));
@@ -143,10 +132,7 @@ export function HomePage() {
     void loadData();
   }, []);
 
-  const totalUnits = summary.reduce((acc, s) => acc + Number(s.total_inventory_units || 0), 0);
-  const totalGoodUnits = summary.reduce((acc, s) => acc + Number(s.good_condition_units || 0), 0);
-  const totalComputers = summary.reduce((acc, s) => acc + Number(s.recorded_computers || 0), 0);
-  const totalSoftware = Number(summary[0]?.total_confirmed_software ?? 0);
+  const verifiedFacilityTotals = summarizeVerifiedFacilities();
 
   return (
     <div className="relative">
@@ -194,15 +180,8 @@ export function HomePage() {
                 to="/layanan"
                 className="inline-flex items-center gap-2 rounded-xl bg-cyan-400 px-5 py-3 text-sm font-semibold text-slate-950 shadow-lg shadow-cyan-500/20 transition hover:-translate-y-0.5 hover:bg-cyan-300"
               >
-                Ajukan Peminjaman / Booking
+                Layanan &amp; Poster SOP
                 <ArrowRight className="h-4 w-4" />
-              </Link>
-              <Link
-                to="/sop"
-                className="inline-flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-900/70 px-5 py-3 text-sm font-semibold text-slate-100 transition hover:border-cyan-400/50 hover:text-cyan-200"
-              >
-                <FileCheck2 className="h-4 w-4 text-teal-400" />
-                Baca SOP Resmi
               </Link>
             </div>
           </motion.div>
@@ -305,8 +284,8 @@ export function HomePage() {
               },
               {
                 icon: FileCheck2,
-                title: 'Dokumen SOP Terstandar',
-                desc: 'Setiap SOP melewati alur draft, pemeriksaan, revisi, persetujuan, dan publikasi resmi sebelum dapat diunduh publik.',
+                title: 'Tata Kelola Dokumen SOP',
+                desc: 'Dokumen SOP dikelola melalui alur draft, pemeriksaan, revisi, dan persetujuan Kepala Laboratorium.',
               },
             ].map((item) => (
               <div key={item.title} className="surface-panel rounded-2xl p-5">
@@ -319,66 +298,54 @@ export function HomePage() {
         </div>
       </RevealSection>
 
-      {/* 4. STATISTIK FASILITAS (DARI DATABASE) */}
+      {/* 4. STATISTIK DOKUMEN FASILITAS */}
       <RevealSection className="border-y border-slate-800/80 bg-[#080f1e] py-16">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
             <div>
               <span className="font-mono text-xs uppercase tracking-widest text-teal-400">
-                02 / Statistik Fasilitas Aktual
+                02 / Fasilitas Terkonfirmasi
               </span>
               <h2 className="mt-1 font-display text-2xl font-bold text-white sm:text-3xl">
-                Ringkasan Aset &amp; Kesiapan Ruang
+                Ringkasan Perangkat &amp; Kondisi PC
               </h2>
             </div>
             <p className="text-xs text-slate-400">
-              Seluruh angka dihitung langsung dari database Supabase (bukan data dummy).
+              Berdasarkan PDF fasilitas dan konfirmasi kondisi dari pengelola.
             </p>
           </div>
 
-          {loading ? (
-            <LoadingState message="Mengambil statistik aktual dari database..." />
-          ) : error ? (
-            <ErrorState message={error} onRetry={loadData} />
-          ) : (
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              {[
-                {
-                  label: 'Total Unit Inventaris',
-                  value: summary.length ? String(totalUnits) : '—',
-                  note: summary.length ? 'Gabungan Software 1 & 2' : 'Menunggu koneksi database',
-                  icon: PackageCheck,
-                },
-                {
-                  label: 'Unit Kondisi Baik',
-                  value: summary.length ? String(totalGoodUnits) : '—',
-                  note: summary.length ? 'Siap digunakan praktikum' : 'Belum ada data tercatat',
-                  icon: Shield,
-                },
-                {
-                  label: 'Workstation Terdata',
-                  value: summary.length ? String(totalComputers) : '—',
-                  note: summary.length ? 'Data individual komputer' : 'Diisi melalui dashboard',
-                  icon: Monitor,
-                },
-                {
-                  label: 'Katalog Software',
-                  value: summary.length ? String(totalSoftware) : '—',
-                  note: summary.length ? 'Terkonfirmasi tersedia' : 'Menunggu input admin',
-                  icon: Cpu,
-                },
-              ].map((stat) => (
-                <div key={stat.label} className="surface-panel rounded-2xl p-5">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-medium text-slate-400">{stat.label}</span>
-                    <stat.icon className="h-4 w-4 text-cyan-400" />
-                  </div>
-                  <p className="mt-3 font-display text-3xl font-bold text-white">{stat.value}</p>
-                  <p className="mt-1 text-xs text-slate-400">{stat.note}</p>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {[
+              {
+                label: 'Unit dengan jumlah tercantum',
+                value: verifiedFacilityTotals.countedUnitCount,
+                note: '40 PC + 4 switch; TV/router tidak dihitung',
+                icon: PackageCheck,
+              },
+              {
+                label: 'PC dalam kondisi baik',
+                value: `${verifiedFacilityTotals.goodComputerCount} / ${verifiedFacilityTotals.computerCount}`,
+                note: 'Konfirmasi pengelola setelah penggantian 2026',
+                icon: Shield,
+              },
+              {
+                label: 'Workstation PC',
+                value: verifiedFacilityTotals.computerCount,
+                note: 'SW1 10 unit · SW2 30 unit',
+                icon: Monitor,
+              },
+            ].map((stat) => (
+              <div key={stat.label} className="surface-panel rounded-2xl p-5">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-medium text-slate-400">{stat.label}</span>
+                  <stat.icon className="h-4 w-4 text-cyan-400" />
                 </div>
-              ))}
-            </div>
-          )}
+                <p className="mt-3 font-display text-3xl font-bold text-white">{stat.value}</p>
+                <p className="mt-1 text-xs text-slate-400">{stat.note}</p>
+              </div>
+            ))}
+          </div>
         </div>
       </RevealSection>
 
@@ -409,7 +376,7 @@ export function HomePage() {
         <div className="grid gap-6 md:grid-cols-2">
           {(['SW1', 'SW2'] as const).map((code) => {
             const lab = labs.find((item) => item.code === code);
-            const sum = summary.find((item) => item.code === code);
+            const facilityTotals = summarizeVerifiedFacilities(code);
             const title = lab?.name ?? (code === 'SW1' ? 'Laboratorium Software 1' : 'Laboratorium Software 2');
             const roomImg = code === 'SW1' ? labSoftware1Img : labSoftware2Img;
             return (
@@ -455,15 +422,15 @@ export function HomePage() {
                     </span>
                   </div>
                   <div>
-                    <span className="block text-slate-400">PC Terdata</span>
+                    <span className="block text-slate-400">Jumlah Komputer</span>
                     <span className="mt-0.5 block font-mono text-sm font-semibold text-white">
-                      {sum ? `${sum.recorded_computers} unit` : '—'}
+                      {facilityTotals.computerCount} unit
                     </span>
                   </div>
                   <div>
-                    <span className="block text-slate-400">Total Aset</span>
+                    <span className="block text-slate-400">Unit terhitung*</span>
                     <span className="mt-0.5 block font-mono text-sm font-semibold text-white">
-                      {sum ? `${sum.total_inventory_units} unit` : '—'}
+                      {facilityTotals.countedUnitCount} unit
                     </span>
                   </div>
                 </div>
@@ -471,74 +438,71 @@ export function HomePage() {
             );
           })}
         </div>
+        <p className="mt-4 text-xs text-slate-500">
+          * Termasuk PC dan switch yang jumlahnya tercantum pada dokumen; jumlah TV dan router tidak disebutkan.
+        </p>
       </RevealSection>
 
-      {/* 6. FASILITAS LABORATORIUM DENGAN PARALLAX DEPTH */}
-      <section ref={facilityRef} className="relative overflow-hidden border-y border-slate-800/80 bg-[#080f1e] py-20">
+      {/* 6. FASILITAS LABORATORIUM */}
+      <section className="relative overflow-hidden border-y border-slate-800/80 bg-[#080f1e] py-20">
         <div className="tech-grid-fine pointer-events-none absolute inset-0 opacity-50" />
         <div className="relative mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="mb-12 flex flex-wrap items-end justify-between gap-4">
+          <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
             <div>
               <span className="font-mono text-xs uppercase tracking-widest text-teal-400">
-                04 / Infrastruktur Teknis
+                04 / Infrastruktur Laboratorium
               </span>
               <h2 className="mt-1 font-display text-3xl font-bold text-white">
-                Fasilitas Komputasi, Jaringan, Elektronika &amp; IoT
+                Kategori Fasilitas Terverifikasi
               </h2>
+              <p className="mt-2 max-w-2xl text-sm text-slate-400">
+                Rincian mengikuti dokumen fasilitas SW1 dan SW2; kuantitas yang tidak tertulis tidak
+                diperkirakan.
+              </p>
             </div>
             <Link
               to="/fasilitas"
               className="inline-flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-900/70 px-4 py-2 text-xs font-semibold text-slate-200 hover:border-cyan-400/50"
             >
-              Jelajahi Fasilitas &amp; Software
+              Lihat Rincian Fasilitas
               <ArrowRight className="h-3.5 w-3.5" />
             </Link>
           </div>
 
-          <div className="grid gap-8 lg:grid-cols-12 lg:items-center">
-            <motion.div style={{ y: facilityImgY }} className="grid gap-4 sm:grid-cols-2 lg:col-span-6">
-              <div className="overflow-hidden rounded-2xl border border-slate-700/80 bg-slate-900">
-                <img
-                  src={labHardwareImg}
-                  alt="Meja praktik hardware, elektronika, dan IoT"
-                  className="h-60 w-full object-cover transition duration-500 hover:scale-105"
-                />
-                <div className="p-4">
-                  <p className="font-display text-sm font-semibold text-white">Hardware, Elektronika &amp; IoT</p>
-                  <p className="mt-1 text-xs text-slate-400">
-                    Mendukung praktik mikrokontroler, sensor, dan perakitan perangkat keras.
-                  </p>
-                </div>
-              </div>
-              <div className="overflow-hidden rounded-2xl border border-slate-700/80 bg-slate-900 sm:mt-8">
-                <img
-                  src={labNetworkImg}
-                  alt="Rak jaringan dan infrastruktur konektivitas laboratorium"
-                  className="h-60 w-full object-cover transition duration-500 hover:scale-105"
-                />
-                <div className="p-4">
-                  <p className="font-display text-sm font-semibold text-white">Infrastruktur Jaringan</p>
-                  <p className="mt-1 text-xs text-slate-400">
-                    Switching, routing, dan konektivitas lokal untuk praktikum jaringan komputer.
-                  </p>
-                </div>
-              </div>
-            </motion.div>
-
-            <div className="grid gap-4 sm:grid-cols-2 lg:col-span-6">
-              {[
-                { icon: Monitor, title: 'Workstation Praktikum', desc: 'Setiap unit komputer dicatat individual dengan spesifikasi CPU, RAM, Storage, OS, dan nomor meja.' },
-                { icon: Network, title: 'Perangkat Jaringan', desc: 'Router, switch, dan kabel LAN terkelola dalam inventaris peminjaman dengan pengecekan stok real-time.' },
-                { icon: HardDrive, title: 'Katalog Software Praktikum', desc: 'Daftar software pemrograman, basis data, mobile, UI/UX, dan jaringan terkonfirmasi per ruangan.' },
-                { icon: Cpu, title: 'Modul IoT & Elektronika', desc: 'Arduino, ESP32, Raspberry Pi, sensor, dan multimeter tersedia untuk peminjaman praktikum & TA.' },
-              ].map((fac) => (
-                <div key={fac.title} className="surface-panel rounded-2xl p-5">
-                  <fac.icon className="h-5 w-5 text-teal-400" />
-                  <h3 className="mt-3 font-display text-base font-semibold text-white">{fac.title}</h3>
-                  <p className="mt-1.5 text-xs leading-relaxed text-slate-400">{fac.desc}</p>
-                </div>
-              ))}
-            </div>
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            {[
+              {
+                icon: Monitor,
+                title: 'Workstation PC',
+                quantity: `${verifiedFacilityTotals.computerCount} unit`,
+                details: `SW1 ${summarizeVerifiedFacilities('SW1').computerCount} · SW2 ${summarizeVerifiedFacilities('SW2').computerCount}; seluruh PC dikonfirmasi baik.`,
+              },
+              {
+                icon: Network,
+                title: 'Switch Gigabit',
+                quantity: `${verifiedFacilityTotals.switchCount} unit`,
+                details: `SW1 2 × ${VERIFIED_LAB_FACILITIES[0].switch.model} (${VERIFIED_LAB_FACILITIES[0].switch.ports} port); SW2 2 × ${VERIFIED_LAB_FACILITIES[1].switch.model} (${VERIFIED_LAB_FACILITIES[1].switch.ports} port).`,
+              },
+              {
+                icon: Tv,
+                title: 'Televisi LED',
+                quantity: 'Jumlah tidak tercantum',
+                details: `Polytron ${VERIFIED_LAB_FACILITIES[0].television.model} tercantum untuk SW1 dan SW2.`,
+              },
+              {
+                icon: Wifi,
+                title: 'Wi-Fi & Internet',
+                quantity: 'Jumlah router tidak tercantum',
+                details: `${VERIFIED_SHARED_NETWORK.router.brand} ${VERIFIED_SHARED_NETWORK.router.model} · ${VERIFIED_SHARED_NETWORK.router.ports} port. Provider: ${VERIFIED_SHARED_NETWORK.internetProvider}.`,
+              },
+            ].map((facility) => (
+              <article key={facility.title} className="surface-panel min-h-48 rounded-2xl p-5">
+                <facility.icon className="h-5 w-5 text-teal-400" />
+                <h3 className="mt-3 font-display text-base font-semibold text-white">{facility.title}</h3>
+                <p className="mt-2 font-mono text-sm font-semibold text-cyan-200">{facility.quantity}</p>
+                <p className="mt-2 text-xs leading-relaxed text-slate-400">{facility.details}</p>
+              </article>
+            ))}
           </div>
         </div>
       </section>
@@ -557,44 +521,29 @@ export function HomePage() {
           </Link>
         </div>
 
-        {orgMembers.length === 0 ? (
-          <EmptyState
-            title="Struktur Organisasi Belum Diisi"
-            description="Admin Laboratorium dapat mengisi data resmi Ketua Jurusan, Ketua Prodi, Kepala Lab, dan Teknisi melalui dashboard."
+        <div className="relative mx-auto max-w-3xl">
+          <div
+            aria-hidden="true"
+            className="absolute bottom-8 left-5 top-8 w-px bg-gradient-to-b from-cyan-400/70 via-teal-400/50 to-cyan-400/20 sm:left-6"
           />
-        ) : (
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {orgMembers.map((member) => (
-              <div key={member.id} className="surface-panel rounded-2xl p-5">
-                <div className="flex items-center gap-3">
-                  {member.photo_url ? (
-                    <img
-                      src={member.photo_url}
-                      alt={member.full_name}
-                      className="h-12 w-12 rounded-xl object-cover"
-                    />
-                  ) : (
-                    <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-slate-700 bg-slate-800 text-cyan-300">
-                      <Users className="h-5 w-5" />
-                    </div>
-                  )}
-                  <div>
-                    <span className="font-mono text-[10px] uppercase tracking-wider text-teal-300">
-                      {member.position_title}
-                    </span>
-                    <h3 className="font-display text-sm font-semibold text-white">
-                      {member.full_name}
-                      {member.academic_title ? `, ${member.academic_title}` : ''}
-                    </h3>
-                  </div>
+          <ol className="space-y-4">
+            {ORGANIZATION_HIERARCHY.map((member, index) => (
+              <li key={member.title} className="relative flex gap-4 sm:gap-5">
+                <span className="z-10 flex h-10 w-10 shrink-0 items-center justify-center self-center rounded-full border border-cyan-300/50 bg-[#081321] font-mono text-xs font-bold text-cyan-200 shadow-lg shadow-cyan-950/50 sm:h-12 sm:w-12">
+                  {String(index + 1).padStart(2, '0')}
+                </span>
+                <div className="surface-panel min-w-0 flex-1 rounded-2xl border border-slate-800 p-4 transition hover:border-cyan-400/40 sm:p-5">
+                  <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-teal-300">
+                    {member.title}
+                  </p>
+                  <h3 className="mt-1 break-words font-display text-base font-semibold leading-snug text-white sm:text-lg">
+                    {member.name}
+                  </h3>
                 </div>
-                {member.duties ? (
-                  <p className="mt-3 text-xs leading-relaxed text-slate-400">{member.duties}</p>
-                ) : null}
-              </div>
+              </li>
             ))}
-          </div>
-        )}
+          </ol>
+        </div>
       </RevealSection>
 
       {/* 8. JADWAL KEGIATAN & 9. PENGUMUMAN */}
@@ -694,27 +643,22 @@ export function HomePage() {
           <h2 className="mt-1 font-display text-3xl font-bold text-white">Layanan Terpadu SILABSMI</h2>
         </div>
 
-        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {[
             {
-              title: 'Peminjaman Alat & IoT',
-              desc: 'Ajukan peminjaman laptop, router, Arduino, ESP32, sensor, hingga toolkit secara terpantau.',
+              title: 'Pemakaian Komputer Laboratorium',
+              desc: 'Gunakan perangkat sesuai jadwal, periksa kelengkapannya, dan rapikan workstation setelah praktikum.',
               to: '/layanan',
             },
             {
-              title: 'Booking Ruang Dosen',
-              desc: 'Pengajuan penggunaan Software 1 atau Software 2 di luar jadwal reguler dengan deteksi bentrok.',
+              title: 'Peminjaman Laboratorium Software',
+              desc: 'Periksa jadwal, ajukan form peminjaman, dan pantau persetujuan Kepala Laboratorium.',
               to: '/layanan',
             },
             {
-              title: 'Helpdesk & Kerusakan',
-              desc: 'Laporkan kendala workstation, jaringan, atau aplikasi langsung ke teknisi laboratorium.',
+              title: 'Pemeriksaan Perangkat oleh Teknisi',
+              desc: 'Teknisi memeriksa perangkat sebelum dan sesudah perkuliahan serta menindaklanjuti kendala.',
               to: '/layanan',
-            },
-            {
-              title: 'SOP Resmi Laboratorium',
-              desc: 'Akses prosedur operasional standar yang telah diperiksa dan disahkan Kepala Laboratorium.',
-              to: '/sop',
             },
           ].map((svc) => (
             <Link

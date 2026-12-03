@@ -12,7 +12,7 @@ import { ActionReasonDialog, ModalDialog } from '../../components/common/ModalDi
 
 export function SchedulesPage({ mode = 'praktikum' }: { mode?: 'praktikum' | 'ta' }) {
   const { profile, can } = useAuth();
-  const { selectedLab, laboratories, getLabIdByCode } = useLabFilter();
+  const { selectedLab, laboratories, getLabIdByCode, getSelectedLabId } = useLabFilter();
   const canWrite = can('schedules.write');
 
   const allowedTypes: ScheduleActivityType[] =
@@ -54,7 +54,7 @@ export function SchedulesPage({ mode = 'praktikum' }: { mode?: 'praktikum' | 'ta
     setLoading(true);
     setError(null);
     try {
-      const targetLabId = selectedLab === 'ALL' ? null : getLabIdByCode(selectedLab);
+      const targetLabId = getSelectedLabId();
       const [schedRes, busyRes] = await Promise.all([
         supabase
           .from('schedules')

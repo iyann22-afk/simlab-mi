@@ -1,15 +1,165 @@
 import { describe, expect, it } from 'vitest';
+import { OFFICIAL_SOP_DOCUMENTS } from '../../data/officialSops';
+import {
+  summarizeVerifiedFacilities,
+  VERIFIED_LAB_FACILITIES,
+  VERIFIED_SHARED_NETWORK,
+} from '../../data/verifiedFacilities';
+import app from '../../App.tsx?raw';
+import dashboardOverview from '../../pages/admin/DashboardOverviewPage.tsx?raw';
+import facilitiesPage from '../../pages/public/FasilitasPage.tsx?raw';
+import homePage from '../../pages/public/HomePage.tsx?raw';
+import layananPage from '../../pages/public/LayananPage.tsx?raw';
+import organizationPage from '../../pages/public/OrganisasiPage.tsx?raw';
+import profilePage from '../../pages/public/ProfilPage.tsx?raw';
+import publicFooter from '../../components/layout/PublicFooter.tsx?raw';
+import publicNavbar from '../../components/layout/PublicNavbar.tsx?raw';
+import dashboardLayout from '../../components/layout/DashboardLayout.tsx?raw';
 import sopMigration from '../../../supabase/migrations/202612020004_official_sops.sql?raw';
 import directoryMigration from '../../../supabase/migrations/202612020005_academic_directory.sql?raw';
 import featureMigration from '../../../supabase/migrations/202612020006_silabmi_directory_schedules_loans.sql?raw';
+import technicianExportMigration from '../../../supabase/migrations/202612030001_technician_export_audit.sql?raw';
 import seedSql from '../../../supabase/seed.sql?raw';
 import buildingMigration from '../../../supabase/migrations/202612020003_rename_building_sakura.sql?raw';
 import studentsPage from '../../pages/admin/StudentsPage.tsx?raw';
 import lecturersPage from '../../pages/admin/LecturersPage.tsx?raw';
+import techniciansPage from '../../pages/admin/UsersAndSettingsPages.tsx?raw';
+import operationalExtrasPages from '../../pages/admin/OperationalExtrasPages.tsx?raw';
+import contentAndReportsPages from '../../pages/admin/ContentAndReportsPages.tsx?raw';
+import labSchedulePage from '../../pages/admin/LabSchedulePage.tsx?raw';
+import authContext from '../../contexts/AuthContext.tsx?raw';
+import { resolveSelectedLabId } from '../../contexts/LabFilterContext';
+import protectedRoute from '../../components/auth/ProtectedRoute.tsx?raw';
 import publicData from '../../services/publicData.ts?raw';
-import sopPage from '../../pages/public/SopPublicPage.tsx?raw';
 
 describe('SILABSMI critical remediation SQL contracts', () => {
+  it('audits technician exports only for active Super Admin and Admin Lab users', () => {
+    expect(technicianExportMigration).toContain("'EXPORT_TECHNICIANS'");
+    expect(technicianExportMigration).toContain("'technicians'");
+    expect(technicianExportMigration).toContain("array['super_admin', 'admin_lab']::public.app_role[]");
+    expect(technicianExportMigration).toContain('v_active is distinct from true');
+    expect(technicianExportMigration).toContain("p_format is null or p_format not in ('xlsx', 'csv')");
+    expect(technicianExportMigration).toContain('revoke all on function public.log_technician_export');
+    expect(technicianExportMigration).not.toContain('service_role');
+    expect(techniciansPage).toContain("supabase.rpc('log_technician_export'");
+    expect(techniciansPage).toContain('if (auditError) throw auditError;');
+    expect(techniciansPage).toContain('canWrite && !schemaNotice');
+    expect(techniciansPage).toContain('technicians.length > 0');
+  });
+
+  it('lets authorized admins add technician directory rows without creating login credentials', () => {
+    expect(techniciansPage).toContain('const handleCreateTechnician = async');
+    expect(techniciansPage).toContain("supabase.from('technicians').insert({");
+    expect(techniciansPage).toContain('room_scopes: technicianForm.room_scopes');
+    expect(techniciansPage).toContain('user_id: technicianForm.user_id || null');
+    expect(techniciansPage).toContain('Akun harus dibuat dan diverifikasi terpisah');
+  });
+
+  it('shows the provided program vision and all five missions on the public profile page', () => {
+    expect(profilePage).toContain(
+      'Tahun 2025 menjadi program studi yang menghasilkan sumber daya manusia bermutu, inovatif dan berdaya saing dalam ilmu pengetahuan dan teknologi terapan bidang sistem informasi.'
+    );
+    for (const mission of [
+      'Menyelenggarakan pendidikan vokasi di bidang informatika yang berorientasi pada akhlak mulia, terampil, inovatif, disiplin, mandiri dan berdaya saing.',
+      'Melaksanakan penelitian terapan di bidang informatika untuk meningkatkan kualitas kehidupan masyarakat.',
+      'Melaksanakan pengabdian kepada masyarakat atas dasar tanggung jawab sosial demi kepentingan masyarakat.',
+      'Menjalin kerja sama berkelanjutan dengan pemangku kepentingan dalam rangka peningkatan kualitas tridharma perguruan tinggi.',
+      'Mengembangkan tata kelola organisasi yang sehat dengan manajemen transparan.',
+    ]) {
+      expect(profilePage).toContain(mission);
+    }
+  });
+
+  it('keeps offline SOP documentation aligned with the three supplied posters', () => {
+    const stepsByCode = Object.fromEntries(
+      OFFICIAL_SOP_DOCUMENTS.map(({ doc_code, procedure_steps }) => [doc_code, procedure_steps])
+    );
+    const loanSop = OFFICIAL_SOP_DOCUMENTS.find((doc) => doc.doc_code === 'SOP-LAB-03');
+    expect(loanSop).toMatchObject({
+      title: 'SOP Peminjaman Laboratorium Software',
+      category: { name: 'SOP Peminjaman Laboratorium Software' },
+    });
+
+    expect(stepsByCode['SOP-LAB-01']).toEqual([
+      'Pengguna masuk sesuai dengan jadwal perkuliahan.',
+      'Pengguna duduk pada tempat yang sudah disediakan.',
+      'Pengguna mengecek kelengkapan perangkat (Monitor, Keyboard, Mouse, CPU).',
+      'Pengguna menekan tombol power untuk menghidupkan komputer, CPU, dan monitor.',
+      'Pengguna mengecek perangkat keras dan perangkat lunak yang dibutuhkan.',
+      'Pengguna melaporkan kepada teknisi jika perangkat keras atau perangkat lunak mengalami kendala.',
+    ]);
+    expect(stepsByCode['SOP-LAB-02']).toEqual([
+      'Pengguna menutup semua perangkat lunak yang digunakan.',
+      'Pengguna mematikan komputer dan monitor.',
+      'Pengguna merapikan meja, kursi, mouse, keyboard, dan monitor.',
+      'Pengguna meninggalkan ruangan laboratorium tanpa meninggalkan sampah ataupun barang miliknya.',
+    ]);
+    expect(stepsByCode['SOP-LAB-03']).toEqual([
+      'Peminjam memeriksa jadwal penggunaan laboratorium Software yang tersedia di SILABSMI.',
+      'Peminjam mengisi form peminjaman di SILABSMI melalui menu Layanan.',
+      'Kepala Laboratorium menyetujui atau tidak menyetujui peminjaman; statusnya dapat dilihat pada menu Layanan SILABSMI.',
+      'Jika disetujui, peminjam berkoordinasi dengan teknisi untuk menyiapkan kebutuhan peminjaman.',
+      'Jika tidak disetujui, peminjam mengajukan kembali jadwal peminjaman laboratorium.',
+    ]);
+    expect(stepsByCode['SOP-LAB-04']).toEqual([
+      'Teknisi menyiapkan dan memeriksa perangkat komputer sebelum dan sesudah mata kuliah berlangsung.',
+      'Teknisi melakukan perawatan (penggantian, upgrade, dan lain-lain) sesuai dengan catatan kerusakan yang ditemukan.',
+      'Jika dibutuhkan penggantian atau penambahan perangkat, teknisi mengajukan daftar pengajuan alat kepada Kepala Laboratorium. Kepala Laboratorium memeriksa, menerima, atau menolak pengajuan. Jika diterima, Kepala Laboratorium mengajukan surat permohonan alat ke UTP LAB Polinela.',
+    ]);
+  });
+
+  it('renders the organization poster by itself on the public organization page', () => {
+    expect(organizationPage).toContain('src="/Poster%20Struktur%20Organisasi.png"');
+    expect(organizationPage).toContain('alt="Poster Struktur Organisasi Laboratorium Software"');
+    expect(organizationPage).not.toContain('fetchPublicOrganization');
+  });
+
+  it('shows the poster-based organization hierarchy and profile computer counts on the homepage', () => {
+    for (const roleAndName of [
+      'Ketua Jurusan',
+      'Dr. Ir. Septafiansyah Dwi Putra, S.T., M.T., IPM., ASEAN Eng',
+      'Ketua Program Studi',
+      'Akhmad Jayadi, S.Kom., M.Cs',
+      'Kepala Laboratorium',
+      'Rima Maulini, S.Kom., M.Kom',
+      'Teknisi Lab Software',
+      'Muhammad Abyan Hamid Enanie, S.T.',
+    ]) {
+      expect(homePage).toContain(roleAndName);
+    }
+    expect(homePage).toContain('facilityTotals.computerCount');
+    expect(homePage).not.toContain('fetchPublicOrganization');
+    expect(homePage).not.toContain('member.photo_url');
+  });
+
+  it('keeps PDF-confirmed facility totals identical across home, facilities, and dashboard', () => {
+    expect(summarizeVerifiedFacilities()).toEqual({
+      computerCount: 40,
+      goodComputerCount: 40,
+      switchCount: 4,
+      countedUnitCount: 44,
+    });
+    expect(summarizeVerifiedFacilities('SW1')).toEqual({
+      computerCount: 10,
+      goodComputerCount: 10,
+      switchCount: 2,
+      countedUnitCount: 12,
+    });
+    expect(summarizeVerifiedFacilities('SW2')).toEqual({
+      computerCount: 30,
+      goodComputerCount: 30,
+      switchCount: 2,
+      countedUnitCount: 32,
+    });
+    expect(VERIFIED_LAB_FACILITIES.every((lab) => lab.television.quantity === null)).toBe(true);
+    expect(VERIFIED_SHARED_NETWORK.router.quantity).toBeNull();
+    expect(homePage).toContain('summarizeVerifiedFacilities');
+    expect(facilitiesPage).toContain('summarizeVerifiedFacilities');
+    expect(facilitiesPage).toContain("labs.map((lab) => lab.code).join(' dan ')");
+    expect(dashboardOverview).toContain('summarizeVerifiedFacilities');
+    expect(facilitiesPage).not.toContain('fetchPublicLabSummary');
+  });
+
   it('uses isolated SOP category namespaces and does not rewrite existing SOP scopes', () => {
     for (const code of ['SOP-LAB-01', 'SOP-LAB-02', 'SOP-LAB-03', 'SOP-LAB-04']) {
       expect(sopMigration).toContain(`'${code}'`);
@@ -156,12 +306,88 @@ describe('SILABSMI critical remediation SQL contracts', () => {
     }
   });
 
-  it('uses local SOP fixtures only in visibly labeled offline mode', () => {
-    expect(publicData).toContain("source: 'offline'");
-    expect(publicData).toContain("source: 'database'");
-    expect(publicData).not.toMatch(/if\s*\(documents\.length\s*===\s*0\)/);
-    expect(sopPage).toContain('Data SOP lokal / offline · belum diverifikasi remote');
-    expect(sopPage).toContain('status penerbitannya belum diverifikasi');
+  it('does not show technician empty state when the directory schema query fails', () => {
+    expect(techniciansPage).toContain(
+      '!schemaNotice && technicians.length === 0 && techProfiles.length === 0 && orgTechs.length === 0'
+    );
+  });
+
+  it('preserves the published-workflow filter when public schedules use the compatibility query', () => {
+    expect(publicData).toContain(".eq('workflow_status', 'diterbitkan')");
+    expect(publicData).toContain("workflowRes.error.message.toLowerCase().includes('workflow_status')");
+    expect(publicData).toContain('if (legacyRes.error) throw legacyRes.error;');
+  });
+
+  it('does not call the admin-only schedule conflict RPC for read-only schedule roles', () => {
+    expect(labSchedulePage).toContain(
+      "canAuthor\n          ? supabase.rpc('check_lab_schedule_conflicts', { p_laboratory_id: labId })"
+    );
+    expect(labSchedulePage).toContain('Promise.resolve({ data: [], error: null })');
+  });
+
+  it('does not infer unapplied migrations from missing RPC/table errors and blocks unsafe schedule writes', () => {
+    expect(labSchedulePage).toContain('SUPABASE_SCHEMA_DIAGNOSTIC_HINT');
+    expect(labSchedulePage).toContain(
+      'const scheduleWritesBlocked = loading || Boolean(error) || Boolean(conflictCheckUnavailable)'
+    );
+    expect(labSchedulePage).toContain(
+      'Perubahan status diblokir sampai pemeriksaan bentrok jadwal tersedia.'
+    );
+    expect(labSchedulePage).toContain('Impor diblokir sampai pemeriksaan bentrok jadwal tersedia.');
+    expect(labSchedulePage).not.toContain('migrasi 202612020006 belum diterapkan');
+    expect(lecturersPage).toContain('SUPABASE_SCHEMA_DIAGNOSTIC_HINT');
+    expect(lecturersPage).not.toContain('migration 202612020005 & 202612020006 belum diterapkan');
+    expect(lecturersPage).toContain('disabled={loading || Boolean(error)}');
+  });
+
+  it('shows an explicit connection error when the schedule page has no Supabase client', () => {
+    expect(labSchedulePage).toContain(
+      "setError('Supabase belum dikonfigurasi; jadwal laboratorium tidak dapat dimuat.')"
+    );
+  });
+
+  it('surfaces profile lookup errors separately from an inactive or missing profile', () => {
+    expect(authContext).toContain('setProfileError(formatSupabaseError(err,');
+    expect(protectedRoute).toContain('ErrorState message={profileError} onRetry');
+  });
+
+  it('fails closed instead of turning a selected but unresolved lab into an all-labs query', () => {
+    expect(resolveSelectedLabId('ALL', [], null)).toBeNull();
+    expect(resolveSelectedLabId('SW1', [{ id: 'sw1-id', code: 'SW1' }], null)).toBe('sw1-id');
+    expect(() => resolveSelectedLabId('SW2', [], 'Master laboratorium gagal dimuat')).toThrow(
+      'Master laboratorium gagal dimuat'
+    );
+  });
+
+  it('catches unresolved lab errors in report, maintenance, and helpdesk loaders', () => {
+    expect(contentAndReportsPages).toMatch(
+      /export function ReportsPage\(\)[\s\S]*?try \{\s*const targetLabId = getSelectedLabId\(\)/
+    );
+    for (const page of ['MaintenancePage', 'HelpdeskPage']) {
+      expect(operationalExtrasPages).toMatch(
+        new RegExp(
+          String.raw`export function ${page}\(\)[\s\S]*?try \{\s*const targetLabId = getSelectedLabId\(\)[\s\S]*?catch \(err\)[\s\S]*?finally`
+        )
+      );
+    }
+  });
+
+  it('reports an offline public data connection instead of returning empty datasets', () => {
+    expect(publicData).toContain('Supabase belum terhubung; data aktual tidak dapat dimuat.');
+    expect(publicData).not.toMatch(/if\s*\(!supabase\)\s*return\s*\[\]/);
+  });
+
+  it('routes public SOP visitors to poster services and keeps admin SOP management', () => {
+    expect(app).toContain('<Route path="/sop" element={<Navigate to="/layanan" replace />} />');
+    expect(app).not.toContain('SopPublicPage');
+    expect(homePage).not.toContain('to="/sop"');
+    expect(publicNavbar).not.toContain("to: '/sop'");
+    expect(publicFooter).not.toContain('to="/sop"');
+    expect(layananPage).toContain('Lihat Poster SOP');
+    expect(layananPage).toContain('/SOP%20Poster%20Laboratorium.png');
+    expect(layananPage).toContain('/Poster%20SOP%20Peminjaman%20Laboratorium%20Software.png');
+    expect(layananPage).toContain('/Poster%20SOP%20Pemeriksaan%20perangkat%20oleh%20teknisi.png');
+    expect(dashboardLayout).toContain("to: '/dashboard/sop'");
   });
 
   it('renames only SW1/SW2 and leaves the Sakura default in the seed', () => {

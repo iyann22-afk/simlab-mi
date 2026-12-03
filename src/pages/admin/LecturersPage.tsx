@@ -21,7 +21,12 @@ import {
   LECTURER_STATUS_LABELS,
   type ExistingLecturerIdentities,
 } from '../../utils/academicDirectory';
-import { formatDateTimeId, formatSupabaseError, getStatusBadgeClass } from '../../utils/format';
+import {
+  formatDateTimeId,
+  formatSupabaseError,
+  getStatusBadgeClass,
+  SUPABASE_SCHEMA_DIAGNOSTIC_HINT,
+} from '../../utils/format';
 import { ActionReasonDialog, ModalDialog } from '../../components/common/ModalDialog';
 import { EmptyState, ErrorState, LoadingState } from '../../components/common/StateViews';
 import { DirectoryImportModal } from '../../components/directory/DirectoryImportModal';
@@ -138,7 +143,7 @@ export function LecturersPage() {
         formatSupabaseError(
           err,
           'Gagal memuat direktori dosen',
-          'Tabel public.lecturers belum tersedia (migration 202612020005 & 202612020006 belum diterapkan ke database).'
+          SUPABASE_SCHEMA_DIAGNOSTIC_HINT
         )
       );
     } finally {
@@ -482,8 +487,9 @@ export function LecturersPage() {
           {canImport ? (
             <button
               type="button"
+              disabled={loading || Boolean(error)}
               onClick={() => setImportOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-cyan-400/40 bg-cyan-500/10 px-3.5 py-2 text-xs font-semibold text-cyan-200 hover:bg-cyan-500/20"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-cyan-400/40 bg-cyan-500/10 px-3.5 py-2 text-xs font-semibold text-cyan-200 hover:bg-cyan-500/20 disabled:cursor-not-allowed disabled:opacity-50"
             >
               <FileSpreadsheet className="h-3.5 w-3.5" /> Import XLSX/CSV
             </button>
@@ -491,8 +497,9 @@ export function LecturersPage() {
           {canWrite ? (
             <button
               type="button"
+              disabled={loading || Boolean(error)}
               onClick={openCreate}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-cyan-400 px-3.5 py-2 text-xs font-semibold text-slate-950 hover:bg-cyan-300"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-cyan-400 px-3.5 py-2 text-xs font-semibold text-slate-950 hover:bg-cyan-300 disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Plus className="h-3.5 w-3.5" /> Tambah Dosen
             </button>

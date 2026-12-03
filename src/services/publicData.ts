@@ -1,16 +1,11 @@
 import { supabase } from '../lib/supabase';
-import { OFFICIAL_SOP_CATEGORIES, OFFICIAL_SOP_DOCUMENTS } from '../data/officialSops';
 import { isMissingSchemaObjectError } from '../utils/format';
 import type {
   Announcement,
   GalleryItem,
   Laboratory,
   LaboratoryRule,
-  OrganizationMember,
   ScheduleItem,
-  SoftwareCatalogItem,
-  SopCategory,
-  SopDocument,
 } from '../types/database';
 
 export interface PublicLabSummary {
@@ -26,13 +21,18 @@ export interface PublicLabSummary {
   good_condition_units: number;
   recorded_computers: number;
   good_computers: number;
-  software_count: number;
-  total_confirmed_software: number;
+}
+
+function requirePublicSupabase() {
+  if (!supabase) {
+    throw new Error('Supabase belum terhubung; data aktual tidak dapat dimuat.');
+  }
+  return supabase;
 }
 
 export async function fetchPublicLaboratories(): Promise<Laboratory[]> {
-  if (!supabase) return [];
-  const { data, error } = await supabase
+  const client = requirePublicSupabase();
+  const { data, error } = await client
     .from('laboratories')
     .select('*')
     .eq('is_active', true)
@@ -42,28 +42,17 @@ export async function fetchPublicLaboratories(): Promise<Laboratory[]> {
 }
 
 export async function fetchPublicLabSummary(): Promise<PublicLabSummary[]> {
-  if (!supabase) return [];
-  const { data, error } = await supabase.rpc('get_public_lab_summary');
+  const client = requirePublicSupabase();
+  const { data, error } = await client.rpc('get_public_lab_summary');
   if (error) throw error;
   return (data ?? []) as PublicLabSummary[];
 }
 
-export async function fetchPublicOrganization(): Promise<OrganizationMember[]> {
-  if (!supabase) return [];
-  const { data, error } = await supabase
-    .from('organization_members')
-    .select('*')
-    .eq('is_published', true)
-    .order('sort_order', { ascending: true });
-  if (error) throw error;
-  return (data ?? []) as OrganizationMember[];
-}
-
 export async function fetchPublicSchedules(limit = 30, upcomingOnly = false): Promise<ScheduleItem[]> {
-  if (!supabase) return [];
+  const client = requirePublicSupabase();
   const today = new Date().toISOString().slice(0, 10);
 
-  let query = supabase
+  let query = client
     .from('schedules')
     .select('*, laboratory:laboratories(id, code, name)')
     .neq('status', 'dibatalkan')
@@ -81,9 +70,31 @@ export async function fetchPublicSchedules(limit = 30, upcomingOnly = false): Pr
     return (data ?? []) as ScheduleItem[];
   }
 
-  // Kompatibilitas skema fondasi sebelum migration 202612020006 diterapkan ke remote
+  // Use a narrower published-schedule query when optional schema objects are unavailable.
   if (isMissingSchemaObjectError(error)) {
-    let legacyQuery = supabase
+    let workflowQuery = client
+      .from('schedules')
+      .select('*, laboratory:laboratories(id, code, name)')
+      .neq('status', 'dibatalkan')
+      .eq('workflow_status', 'diterbitkan');
+    if (upcomingOnly) {
+      workflowQuery = workflowQuery.gte('schedule_date', today);
+    }
+    const workflowRes = await workflowQuery
+      .order('schedule_date', { ascending: true })
+      .order('start_time', { ascending: true })
+      .limit(limit);
+    if (!workflowRes.error) {
+      return (workflowRes.data ?? []) as ScheduleItem[];
+    }
+    if (
+      !isMissingSchemaObjectError(workflowRes.error) ||
+      !workflowRes.error.message.toLowerCase().includes('workflow_status')
+    ) {
+      throw workflowRes.error;
+    }
+
+    let legacyQuery = client
       .from('schedules')
       .select('*, laboratory:laboratories(id, code, name)')
       .neq('status', 'dibatalkan');
@@ -101,24 +112,9 @@ export async function fetchPublicSchedules(limit = 30, upcomingOnly = false): Pr
   throw error;
 }
 
-export async function requestPublishedSopDownload(sopId: string): Promise<string> {
-  if (!supabase) {
-    throw new Error('Supabase belum terhubung.');
-  }
-  const { data, error } = await supabase.functions.invoke('download-published-sop', {
-    body: { sopId },
-  });
-  if (error) throw error;
-  const signedUrl = (data as { signedUrl?: string } | null)?.signedUrl;
-  if (!signedUrl) {
-    throw new Error('Tautan unduhan PDF SOP tidak tersedia.');
-  }
-  return signedUrl;
-}
-
 export async function fetchPublicAnnouncements(limit = 20): Promise<Announcement[]> {
-  if (!supabase) return [];
-  const { data, error } = await supabase
+  const client = requirePublicSupabase();
+  const { data, error } = await client
     .from('announcements')
     .select('*, laboratory:laboratories(id, code, name)')
     .eq('status', 'diterbitkan')
@@ -129,48 +125,9 @@ export async function fetchPublicAnnouncements(limit = 20): Promise<Announcement
   return (data ?? []) as Announcement[];
 }
 
-export async function fetchPublicSoftware(): Promise<SoftwareCatalogItem[]> {
-  if (!supabase) return [];
-  const { data, error } = await supabase
-    .from('software_catalog')
-    .select('*')
-    .order('name', { ascending: true });
-  if (error) throw error;
-  return (data ?? []) as SoftwareCatalogItem[];
-}
-
-export async function fetchPublicSops(): Promise<{
-  categories: SopCategory[];
-  documents: SopDocument[];
-  source: 'database' | 'offline';
-}> {
-  if (!supabase) {
-    return {
-      categories: OFFICIAL_SOP_CATEGORIES,
-      documents: OFFICIAL_SOP_DOCUMENTS,
-      source: 'offline',
-    };
-  }
-  const [catRes, docRes] = await Promise.all([
-    supabase.from('sop_categories').select('*').order('sort_order', { ascending: true }),
-    supabase
-      .from('sop_documents')
-      .select('*, category:sop_categories(id, code, name), laboratory:laboratories(id, code, name)')
-      .eq('status', 'diterbitkan')
-      .order('doc_code', { ascending: true }),
-  ]);
-  if (catRes.error) throw catRes.error;
-  if (docRes.error) throw docRes.error;
-  return {
-    categories: (catRes.data ?? []) as SopCategory[],
-    documents: (docRes.data ?? []) as SopDocument[],
-    source: 'database',
-  };
-}
-
 export async function fetchPublicGalleries(limit = 12): Promise<GalleryItem[]> {
-  if (!supabase) return [];
-  const { data, error } = await supabase
+  const client = requirePublicSupabase();
+  const { data, error } = await client
     .from('galleries')
     .select('*')
     .eq('is_published', true)
@@ -181,8 +138,8 @@ export async function fetchPublicGalleries(limit = 12): Promise<GalleryItem[]> {
 }
 
 export async function fetchPublicRules(): Promise<LaboratoryRule[]> {
-  if (!supabase) return [];
-  const { data, error } = await supabase
+  const client = requirePublicSupabase();
+  const { data, error } = await client
     .from('laboratory_rules')
     .select('*')
     .eq('is_published', true)

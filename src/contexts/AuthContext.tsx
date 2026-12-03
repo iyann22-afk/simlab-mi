@@ -3,12 +3,14 @@ import type { Session, User } from '@supabase/supabase-js';
 import type { AppRole, Profile } from '../types/database';
 import { fetchUserProfile, signInWithEmail, signOut } from '../lib/auth';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
+import { formatSupabaseError } from '../utils/format';
 import { hasPermission, type Permission } from '../utils/rbac';
 
 interface AuthContextValue {
   session: Session | null;
   user: User | null;
   profile: Profile | null;
+  profileError: string | null;
   role: AppRole | null;
   loading: boolean;
   configured: boolean;
@@ -23,14 +25,17 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
+  const [profileError, setProfileError] = useState<string | null>(null);
   const [loading, setLoading] = useState(isSupabaseConfigured);
 
   const loadProfile = async (userId: string) => {
+    setProfileError(null);
     try {
       const data = await fetchUserProfile(userId);
       setProfile(data);
-    } catch {
+    } catch (err) {
       setProfile(null);
+      setProfileError(formatSupabaseError(err, 'Gagal memuat profil akun.'));
     }
   };
 
@@ -57,6 +62,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         await loadProfile(nextSession.user.id);
       } else {
         setProfile(null);
+        setProfileError(null);
       }
       setLoading(false);
     });
@@ -94,6 +100,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         session,
         user: session?.user ?? null,
         profile,
+        profileError,
         role,
         loading,
         configured: isSupabaseConfigured,

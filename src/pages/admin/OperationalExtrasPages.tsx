@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Check, Plus, Trash2 } from 'lucide-react';
+import { Check, Plus } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useLabFilter } from '../../contexts/LabFilterContext';
 import { supabase } from '../../lib/supabase';
@@ -8,7 +8,6 @@ import type {
   HelpdeskTicket,
   InventoryCategory,
   MaintenanceRecord,
-  SoftwareCatalogItem,
 } from '../../types/database';
 import { formatDateId, getStatusBadgeClass, HELPDESK_STATUS_LABELS } from '../../utils/format';
 import { EmptyState, ErrorState, LoadingState } from '../../components/common/StateViews';
@@ -120,166 +119,9 @@ export function CategoriesPage() {
   );
 }
 
-export function SoftwareCatalogPage() {
-  const { profile, can } = useAuth();
-  const canWrite = can('software.write');
-  const [items, setItems] = useState<SoftwareCatalogItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [form, setForm] = useState({
-    name: '',
-    category: 'Pemrograman',
-    version: '',
-    license_type: 'Open Source / Edukasi',
-    os_support: 'Windows / Linux',
-    available_sw1: false,
-    available_sw2: false,
-    docs_url: '',
-  });
-
-  const load = async () => {
-    if (!supabase) {
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
-    setError(null);
-    const { data, error: err } = await supabase.from('software_catalog').select('*').order('name');
-    if (err) setError(err.message);
-    else setItems((data ?? []) as SoftwareCatalogItem[]);
-    setLoading(false);
-  };
-
-  useEffect(() => {
-    void load();
-  }, []);
-
-  const handleAdd = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!supabase) return;
-    setError(null);
-    const { error: err } = await supabase.from('software_catalog').insert({
-      ...form,
-      name: form.name.trim(),
-      version: form.version.trim() || null,
-      docs_url: form.docs_url.trim() || null,
-      confirmed_by: profile?.id ?? null,
-      confirmed_at: new Date().toISOString(),
-    });
-    if (err) {
-      setError(err.message);
-      return;
-    }
-    setForm({ ...form, name: '', version: '', docs_url: '' });
-    await load();
-  };
-
-  if (loading) return <LoadingState />;
-  if (error && items.length === 0) return <ErrorState message={error} onRetry={load} />;
-
-  return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="font-display text-2xl font-bold text-white">Katalog Software Praktikum</h1>
-        <p className="text-xs text-slate-400">
-          Daftar aplikasi terkonfirmasi oleh admin/teknisi untuk Software 1 dan Software 2.
-        </p>
-      </div>
-
-      {error ? <ErrorState message={error} onRetry={load} /> : null}
-
-      {canWrite ? (
-        <form onSubmit={handleAdd} className="surface-admin grid gap-3 rounded-2xl p-5 text-xs sm:grid-cols-3">
-          <input
-            required
-            aria-label="Nama Software"
-            placeholder="Nama Software *"
-            value={form.name}
-            onChange={(e) => setForm({ ...form, name: e.target.value })}
-            className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white"
-          />
-          <select
-            aria-label="Kategori Software"
-            value={form.category}
-            onChange={(e) => setForm({ ...form, category: e.target.value })}
-            className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white"
-          >
-            {[
-              'Pemrograman',
-              'Database',
-              'Web Development',
-              'Mobile Development',
-              'UI/UX',
-              'Jaringan',
-              'Sistem Operasi',
-              'IoT',
-              'Hardware',
-            ].map((c) => (
-              <option key={c} value={c}>{c}</option>
-            ))}
-          </select>
-          <input
-            aria-label="Versi Software"
-            placeholder="Versi"
-            value={form.version}
-            onChange={(e) => setForm({ ...form, version: e.target.value })}
-            className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white"
-          />
-          <label className="flex items-center gap-2 text-slate-300">
-            <input type="checkbox" checked={form.available_sw1} onChange={(e) => setForm({ ...form, available_sw1: e.target.checked })} />
-            Tersedia di Software 1
-          </label>
-          <label className="flex items-center gap-2 text-slate-300">
-            <input type="checkbox" checked={form.available_sw2} onChange={(e) => setForm({ ...form, available_sw2: e.target.checked })} />
-            Tersedia di Software 2
-          </label>
-          <button type="submit" className="rounded-xl bg-cyan-400 px-4 py-2 font-semibold text-slate-950">
-            Simpan Software
-          </button>
-        </form>
-      ) : null}
-
-      {items.length === 0 ? (
-        <EmptyState title="Belum Ada Software Terkonfirmasi" />
-      ) : (
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {items.map((sw) => (
-            <div key={sw.id} className="surface-admin flex items-start justify-between rounded-2xl p-4 text-xs">
-              <div>
-                <span className="font-mono text-[10px] text-teal-300">{sw.category}</span>
-                <p className="font-display text-sm font-bold text-white">
-                  {sw.name} {sw.version ? `v${sw.version}` : ''}
-                </p>
-                <p className="mt-1 text-slate-400">
-                  SW1: {sw.available_sw1 ? 'Ya' : 'Tidak'} · SW2: {sw.available_sw2 ? 'Ya' : 'Tidak'}
-                </p>
-              </div>
-              {canWrite ? (
-                <button
-                  type="button"
-                  aria-label={`Hapus ${sw.name}`}
-                  onClick={async () => {
-                    if (!supabase) return;
-                    const { error: delErr } = await supabase.from('software_catalog').delete().eq('id', sw.id);
-                    if (delErr) setError(delErr.message);
-                    else await load();
-                  }}
-                  className="text-rose-300"
-                >
-                  <Trash2 className="h-4 w-4" />
-                </button>
-              ) : null}
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
 export function MaintenancePage() {
   const { profile } = useAuth();
-  const { selectedLab, laboratories, getLabIdByCode } = useLabFilter();
+  const { selectedLab, laboratories, getLabIdByCode, getSelectedLabId } = useLabFilter();
   const [records, setRecords] = useState<MaintenanceRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -299,16 +141,21 @@ export function MaintenancePage() {
     }
     setLoading(true);
     setError(null);
-    const targetLabId = selectedLab === 'ALL' ? null : getLabIdByCode(selectedLab);
-    let q = supabase
-      .from('maintenance_records')
-      .select('*, laboratory:laboratories(id, code, name)')
-      .order('maintenance_date', { ascending: false });
-    if (targetLabId) q = q.eq('laboratory_id', targetLabId);
-    const { data, error: err } = await q;
-    if (err) setError(err.message);
-    else setRecords((data ?? []) as MaintenanceRecord[]);
-    setLoading(false);
+    try {
+      const targetLabId = getSelectedLabId();
+      let q = supabase
+        .from('maintenance_records')
+        .select('*, laboratory:laboratories(id, code, name)')
+        .order('maintenance_date', { ascending: false });
+      if (targetLabId) q = q.eq('laboratory_id', targetLabId);
+      const { data, error: err } = await q;
+      if (err) throw new Error(err.message);
+      setRecords((data ?? []) as MaintenanceRecord[]);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal memuat data maintenance');
+    } finally {
+      setLoading(false);
+    }
   };
 
   useEffect(() => {
@@ -424,7 +271,7 @@ export function MaintenancePage() {
 
 export function HelpdeskPage() {
   const { profile, can } = useAuth();
-  const { selectedLab, laboratories, getLabIdByCode } = useLabFilter();
+  const { selectedLab, laboratories, getLabIdByCode, getSelectedLabId } = useLabFilter();
   const canHandle = can('helpdesk.handle');
 
   const [tickets, setTickets] = useState<HelpdeskTicket[]>([]);
@@ -443,16 +290,21 @@ export function HelpdeskPage() {
     }
     setLoading(true);
     setError(null);
-    const targetLabId = selectedLab === 'ALL' ? null : getLabIdByCode(selectedLab);
-    let q = supabase
-      .from('helpdesk_tickets')
-      .select('*, laboratory:laboratories(id, code, name)')
-      .order('reported_at', { ascending: false });
-    if (targetLabId) q = q.eq('laboratory_id', targetLabId);
-    const { data, error: err } = await q;
-    if (err) setError(err.message);
-    else setTickets((data ?? []) as HelpdeskTicket[]);
-    setLoading(false);
+    try {
+      const targetLabId = getSelectedLabId();
+      let q = supabase
+        .from('helpdesk_tickets')
+        .select('*, laboratory:laboratories(id, code, name)')
+        .order('reported_at', { ascending: false });
+      if (targetLabId) q = q.eq('laboratory_id', targetLabId);
+      const { data, error: err } = await q;
+      if (err) throw new Error(err.message);
+      setTickets((data ?? []) as HelpdeskTicket[]);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal memuat tiket bantuan');
+    } finally {
+      setLoading(false);
+    }
   };
 
   useEffect(() => {

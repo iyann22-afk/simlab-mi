@@ -1,38 +1,37 @@
 import { Link } from 'react-router-dom';
-import { ArrowRight, BookOpen, CalendarPlus, FileCheck2, PackageCheck, Wrench } from 'lucide-react';
+import { ArrowRight, BookOpen, CalendarPlus, ExternalLink, Wrench } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 
 export function LayananPage() {
-  const { user } = useAuth();
+  const { user, can } = useAuth();
 
   const services = [
     {
-      icon: PackageCheck,
-      title: 'Peminjaman & Pengembalian Alat',
-      roleNote: 'Mahasiswa, Dosen, & Staf',
-      desc: 'Pengajuan peminjaman laptop, router, switch, Arduino, ESP32, Raspberry Pi, sensor, multimeter, dan toolkit dengan cek stok otomatis.',
-      target: user ? '/dashboard/peminjaman' : '/login',
+      icon: BookOpen,
+      title: 'Pemakaian dan Pengakhiran Penggunaan Komputer',
+      roleNote: 'Seluruh Pengguna Laboratorium',
+      desc: 'Gunakan komputer sesuai jadwal dan tempat yang disediakan, periksa kelengkapan perangkat, laporkan kendala kepada teknisi, lalu matikan dan rapikan workstation setelah digunakan.',
+      poster: '/SOP%20Poster%20Laboratorium.png',
     },
     {
       icon: CalendarPlus,
-      title: 'Booking Ruang Laboratorium',
-      roleNote: 'Khusus Dosen & Pengelola',
-      desc: 'Pengajuan penggunaan ruang Software 1 atau Software 2 di luar jadwal reguler dengan validasi bentrok jadwal dan persetujuan Kepala Lab.',
-      target: user ? '/dashboard/booking' : '/login',
+      title: 'Peminjaman Laboratorium Software',
+      roleNote: 'Dosen & Pengelola Laboratorium',
+      desc: 'Periksa jadwal laboratorium, ajukan form di SILABSMI, lalu pantau persetujuan Kepala Laboratorium. Jika disetujui, koordinasikan persiapan dengan teknisi.',
+      poster: '/Poster%20SOP%20Peminjaman%20Laboratorium%20Software.png',
+      permission: 'bookings.request' as const,
+      target: '/dashboard/booking',
+      action: 'Ajukan Peminjaman Lab',
     },
     {
       icon: Wrench,
-      title: 'Helpdesk & Laporan Kerusakan',
-      roleNote: 'Seluruh Pengguna Lab',
-      desc: 'Laporkan komputer tidak menyala, monitor bermasalah, kendala jaringan, atau aplikasi error langsung ke tiket teknisi.',
-      target: user ? '/dashboard/helpdesk' : '/login',
-    },
-    {
-      icon: BookOpen,
-      title: 'Pusat Materi Praktikum',
-      roleNote: 'Mahasiswa & Dosen',
-      desc: 'Akses modul PDF, jobsheet, video, panduan instalasi, dan source code praktikum per bidang keahlian.',
-      target: user ? '/dashboard/materi' : '/login',
+      title: 'Pemeriksaan dan Pemeliharaan Perangkat',
+      roleNote: 'Teknisi & Pengguna Laboratorium',
+      desc: 'Teknisi memeriksa perangkat sebelum dan sesudah perkuliahan, menangani kerusakan, serta mengajukan penggantian atau penambahan perangkat melalui Kepala Laboratorium.',
+      poster: '/Poster%20SOP%20Pemeriksaan%20perangkat%20oleh%20teknisi.png',
+      permission: 'helpdesk.report' as const,
+      target: '/dashboard/helpdesk',
+      action: 'Laporkan Kendala',
     },
   ];
 
@@ -44,20 +43,12 @@ export function LayananPage() {
             Layanan Laboratorium
           </span>
           <h1 className="mt-1 font-display text-3xl font-bold text-white sm:text-4xl">
-            Pusat Layanan Pengguna SILABSMI
+            Layanan Laboratorium Sesuai SOP
           </h1>
           <p className="mt-2 max-w-2xl text-sm text-slate-400">
-            Layanan operasional terautentikasi untuk menjaga akuntabilitas stok aset, jadwal ruangan,
-            dan penanganan teknisi.
+            Panduan penggunaan komputer, peminjaman laboratorium, dan pemeriksaan perangkat mengikuti poster SOP laboratorium.
           </p>
         </div>
-        <Link
-          to="/sop"
-          className="inline-flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-900 px-4 py-2 text-xs font-semibold text-cyan-200 hover:border-cyan-400/50"
-        >
-          <FileCheck2 className="h-4 w-4 text-teal-400" />
-          Baca SOP Sebelum Mengajukan
-        </Link>
       </div>
 
       <div className="grid gap-6 md:grid-cols-2">
@@ -76,13 +67,35 @@ export function LayananPage() {
               <p className="mt-2 text-sm leading-relaxed text-slate-300">{svc.desc}</p>
             </div>
             <div className="mt-6">
-              <Link
-                to={svc.target}
-                className="inline-flex items-center gap-2 rounded-xl bg-cyan-400 px-4 py-2.5 text-xs font-semibold text-slate-950 hover:bg-cyan-300"
-              >
-                {user ? 'Buka Modul Layanan' : 'Masuk untuk Mengajukan'}
-                <ArrowRight className="h-4 w-4" />
-              </Link>
+              <div className="flex flex-wrap gap-3">
+                <a
+                  href={svc.poster}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 rounded-xl border border-slate-700 px-4 py-2.5 text-xs font-semibold text-cyan-200 hover:border-cyan-400/50"
+                >
+                  Lihat Poster SOP
+                  <ExternalLink className="h-4 w-4" />
+                </a>
+                {svc.permission && svc.target && svc.action && can(svc.permission) ? (
+                  <Link
+                    to={svc.target}
+                    className="inline-flex items-center gap-2 rounded-xl bg-cyan-400 px-4 py-2.5 text-xs font-semibold text-slate-950 hover:bg-cyan-300"
+                  >
+                    {svc.action}
+                    <ArrowRight className="h-4 w-4" />
+                  </Link>
+                ) : null}
+                {svc.permission && !user ? (
+                  <Link
+                    to="/login"
+                    className="inline-flex items-center gap-2 rounded-xl bg-cyan-400 px-4 py-2.5 text-xs font-semibold text-slate-950 hover:bg-cyan-300"
+                  >
+                    Masuk untuk Mengajukan
+                    <ArrowRight className="h-4 w-4" />
+                  </Link>
+                ) : null}
+              </div>
             </div>
           </div>
         ))}

@@ -171,24 +171,6 @@ export interface ComputerSpec {
   laboratory?: Pick<Laboratory, 'id' | 'code' | 'name'>;
 }
 
-export interface SoftwareCatalogItem {
-  id: string;
-  name: string;
-  logo_url: string | null;
-  category: string;
-  version: string | null;
-  description: string | null;
-  license_type: string | null;
-  os_support: string | null;
-  available_sw1: boolean;
-  available_sw2: boolean;
-  docs_url: string | null;
-  confirmed_by: string | null;
-  confirmed_at: string | null;
-  created_at: string;
-  updated_at: string;
-}
-
 export interface LoanItem {
   id: string;
   loan_id: string;
@@ -409,21 +391,6 @@ export interface Announcement {
   created_at: string;
   updated_at: string;
   laboratory?: Pick<Laboratory, 'id' | 'code' | 'name'> | null;
-}
-
-export interface PracticumMaterial {
-  id: string;
-  title: string;
-  category: string;
-  description: string | null;
-  laboratory_id: string | null;
-  material_type: 'pdf' | 'jobsheet' | 'video' | 'source_code' | 'dokumentasi' | 'instalasi';
-  file_url: string | null;
-  external_url: string | null;
-  is_published: boolean;
-  author_id: string | null;
-  created_at: string;
-  updated_at: string;
 }
 
 export interface GalleryItem {

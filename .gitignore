@@ -31,3 +31,6 @@ dist-ssr
 # Supabase local temp
 supabase/.temp
 .vercel
+
+# Local source files containing personal data for import
+/private-import-sources/

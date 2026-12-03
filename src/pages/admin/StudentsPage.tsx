@@ -22,7 +22,12 @@ import {
   MAX_STUDENT_COHORT_YEAR,
   STUDENT_STATUS_LABELS,
 } from '../../utils/academicDirectory';
-import { formatDateTimeId, formatSupabaseError, getStatusBadgeClass } from '../../utils/format';
+import {
+  formatDateTimeId,
+  formatSupabaseError,
+  getStatusBadgeClass,
+  SUPABASE_SCHEMA_DIAGNOSTIC_HINT,
+} from '../../utils/format';
 import { ActionReasonDialog, ModalDialog } from '../../components/common/ModalDialog';
 import { EmptyState, ErrorState, LoadingState } from '../../components/common/StateViews';
 import { DirectoryImportModal } from '../../components/directory/DirectoryImportModal';
@@ -125,7 +130,7 @@ export function StudentsPage() {
         formatSupabaseError(
           err,
           'Gagal memuat direktori mahasiswa',
-          'Tabel public.students belum tersedia (migration 202612020005 belum diterapkan ke database).'
+          SUPABASE_SCHEMA_DIAGNOSTIC_HINT
         )
       );
     } finally {

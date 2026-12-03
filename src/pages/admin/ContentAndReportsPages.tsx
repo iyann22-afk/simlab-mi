@@ -1,9 +1,9 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Download, ExternalLink, Pencil, Printer, Trash2 } from 'lucide-react';
+import { Download, Pencil, Printer, Trash2 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useLabFilter } from '../../contexts/LabFilterContext';
 import { supabase } from '../../lib/supabase';
-import type { Announcement, AuditLog, GalleryItem, PracticumMaterial } from '../../types/database';
+import type { Announcement, AuditLog, GalleryItem } from '../../types/database';
 import { formatDateId, formatDateTimeId, getStatusBadgeClass } from '../../utils/format';
 import { exportRowsToExcel } from '../../utils/importParser';
 import { EmptyState, ErrorState, LoadingState } from '../../components/common/StateViews';
@@ -256,140 +256,6 @@ export function AnnouncementsAdminPage() {
   );
 }
 
-export function MaterialsPage() {
-  const { profile, can } = useAuth();
-  const canWrite = can('materials.write');
-  const [items, setItems] = useState<PracticumMaterial[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [form, setForm] = useState({
-    title: '',
-    category: 'Pemrograman Web',
-    material_type: 'pdf' as PracticumMaterial['material_type'],
-    external_url: '',
-    description: '',
-  });
-
-  const load = async () => {
-    if (!supabase) {
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
-    setError(null);
-    const { data, error: err } = await supabase
-      .from('practicum_materials')
-      .select('*')
-      .order('created_at', { ascending: false });
-    if (err) setError(err.message);
-    else setItems((data ?? []) as PracticumMaterial[]);
-    setLoading(false);
-  };
-
-  useEffect(() => {
-    void load();
-  }, []);
-
-  const handleAdd = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!supabase) return;
-    setError(null);
-    const { error: err } = await supabase.from('practicum_materials').insert({
-      ...form,
-      title: form.title.trim(),
-      external_url: form.external_url.trim() || null,
-      description: form.description.trim() || null,
-      author_id: profile?.id ?? null,
-    });
-    if (err) {
-      setError(err.message);
-      return;
-    }
-    setForm({ ...form, title: '', external_url: '', description: '' });
-    await load();
-  };
-
-  if (loading) return <LoadingState />;
-  if (error && items.length === 0) return <ErrorState message={error} onRetry={load} />;
-
-  return (
-    <div className="space-y-6">
-      <h1 className="font-display text-2xl font-bold text-white">Pusat Materi Praktikum</h1>
-      {error ? <ErrorState message={error} onRetry={load} /> : null}
-      {canWrite ? (
-        <form onSubmit={handleAdd} className="surface-admin grid gap-3 rounded-2xl p-5 text-xs sm:grid-cols-3">
-          <input
-            required
-            aria-label="Judul materi"
-            placeholder="Judul Materi / Jobsheet *"
-            value={form.title}
-            onChange={(e) => setForm({ ...form, title: e.target.value })}
-            className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white"
-          />
-          <select
-            aria-label="Kategori materi"
-            value={form.category}
-            onChange={(e) => setForm({ ...form, category: e.target.value })}
-            className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white"
-          >
-            {[
-              'Pemrograman Dasar',
-              'Pemrograman Web',
-              'Basis Data',
-              'Jaringan Komputer',
-              'Sistem Operasi',
-              'UI/UX',
-              'Mobile Development',
-              'IoT',
-              'Hardware dan Elektronika',
-            ].map((c) => (
-              <option key={c} value={c}>{c}</option>
-            ))}
-          </select>
-          <select
-            aria-label="Tipe materi"
-            value={form.material_type}
-            onChange={(e) => setForm({ ...form, material_type: e.target.value as PracticumMaterial['material_type'] })}
-            className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white"
-          >
-            {['pdf', 'jobsheet', 'video', 'source_code', 'dokumentasi', 'instalasi'].map((t) => (
-              <option key={t} value={t}>{t}</option>
-            ))}
-          </select>
-          <input
-            aria-label="Tautan materi"
-            placeholder="Tautan Materi / Repositori"
-            value={form.external_url}
-            onChange={(e) => setForm({ ...form, external_url: e.target.value })}
-            className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white sm:col-span-2"
-          />
-          <button type="submit" className="rounded-xl bg-cyan-400 px-4 py-2 font-semibold text-slate-950">
-            Tambah Materi
-          </button>
-        </form>
-      ) : null}
-
-      {items.length === 0 ? (
-        <EmptyState title="Belum Ada Materi Praktikum" />
-      ) : (
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {items.map((m) => (
-            <div key={m.id} className="surface-admin space-y-2 rounded-2xl p-4 text-xs">
-              <span className="font-mono text-[10px] uppercase text-teal-300">{m.category} · {m.material_type}</span>
-              <p className="font-display text-sm font-bold text-white">{m.title}</p>
-              {m.external_url ? (
-                <a href={m.external_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-cyan-300 hover:underline">
-                  Buka Tautan <ExternalLink className="h-3 w-3" />
-                </a>
-              ) : null}
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
 export function GalleriesAdminPage() {
   const { profile } = useAuth();
   const [items, setItems] = useState<GalleryItem[]>([]);
@@ -514,7 +380,7 @@ const REPORT_TABS: Array<{ key: ReportCategory; label: string }> = [
 ];
 
 export function ReportsPage() {
-  const { selectedLab, laboratories, getLabIdByCode } = useLabFilter();
+  const { selectedLab, laboratories, getSelectedLabId } = useLabFilter();
   const [reportTab, setReportTab] = useState<ReportCategory>('inventaris');
   const [rows, setRows] = useState<Record<string, unknown>[]>([]);
   const [loading, setLoading] = useState(true);
@@ -527,9 +393,9 @@ export function ReportsPage() {
     }
     setLoading(true);
     setError(null);
-    const targetLabId = selectedLab === 'ALL' ? null : getLabIdByCode(selectedLab);
 
     try {
+      const targetLabId = getSelectedLabId();
       let dataRows: Record<string, unknown>[] = [];
       if (reportTab === 'inventaris') {
         let q = supabase

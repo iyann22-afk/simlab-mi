@@ -1,14 +1,14 @@
 # Rekonsiliasi Migration Production SILABSMI
 
-**Status: BLOCKED — pemetaan versi remote ke source lokal belum dapat dibuktikan.** Dokumen ini disusun dari source branch dan catatan audit yang diberikan pemilik proyek. Database Production tidak dihubungi dalam pekerjaan ini; seluruh kondisi remote di bawah adalah snapshot audit sebelumnya dan wajib diverifikasi ulang.
+**Status: BLOCKED — pemetaan versi remote ke source lokal belum dapat dibuktikan.** Metadata Supabase Production diperiksa secara read-only. Nama/versi migration, target schema, beberapa policy/grant, dan bucket terverifikasi; SQL body remote tidak tersedia. Tidak ada SQL write, import, atau perubahan data/schema Supabase. Environment Vercel Production diperbaiki dan deployment frontend commit `9150b649` berhasil.
 
 ## Riwayat migration remote
 
-Catatan audit sebelumnya menyebut tujuh versi berikut:
+Daftar migration Production dikonfirmasi melalui tool metadata read-only:
 
 | Versi remote | Nama | Bukti source SQL remote |
 |---|---|---|
-| `20261202082334` | `simlab_lockdown_default_api_privileges` | Belum tersedia |
+| `20261202082334` | `simlab_lockdown_default_api_privileges` | Body SQL belum tersedia |
 | `20261202082533` | `simlab_initial_schema` | Belum tersedia |
 | `20261202082756` | `simlab_rls_security` | Belum tersedia |
 | `20261202082854` | `simlab_explicit_api_access` | Belum tersedia |
@@ -18,7 +18,7 @@ Catatan audit sebelumnya menyebut tujuh versi berikut:
 
 ## File migration lokal
 
-Branch `fix/production-migration-reconciliation` memiliki enam file migration lokal:
+Branch `fix/production-migration-reconciliation` memiliki enam migration dasar berikut:
 
 1. `202612020001_initial_schema.sql`
 2. `202612020002_rls_and_security.sql`
@@ -26,6 +26,10 @@ Branch `fix/production-migration-reconciliation` memiliki enam file migration lo
 4. `202612020004_official_sops.sql`
 5. `202612020005_academic_directory.sql`
 6. `202612020006_silabmi_directory_schedules_loans.sql`
+
+Proposal lokal baru yang belum direkonsiliasi atau diterapkan:
+
+7. `202612030001_technician_export_audit.sql` — bergantung pada schema/audit migration sebelumnya; tidak termasuk bukti migration Production.
 
 `supabase/seed.sql` bukan migration-version entry.
 
@@ -43,15 +47,21 @@ Branch `fix/production-migration-reconciliation` memiliki enam file migration lo
 | `simlab_lockdown_default_api_privileges` | Tidak ada pasangan lokal eksplisit | BLOCKED — perlu SQL remote dan ACL catalog |
 | `simlab_clear_unverified_operating_hours` | Tidak ada file migration lokal khusus; `seed.sql` kini memberi `NULL` | NEEDS REVIEW — perubahan remote dan waktu penerapannya belum dibandingkan |
 
-Migration lokal `0003` sampai `0006` tidak memiliki entry remote yang dapat dipasangkan secara eksplisit. Snapshot sebelumnya menyebut tabel `students`, `lecturers`, `technicians`, kolom tambahan `loans`/`schedules`, dan bucket `loan-forms` belum tersedia. Itu mengisyaratkan fitur belum diterapkan, tetapi belum membuktikan bahwa seluruh SQL migration tersebut belum pernah diterapkan sebagian atau diubah manual.
+Migration lokal `0003` sampai `0006` serta proposal `202612030001` tidak memiliki entry remote yang dapat dipasangkan secara eksplisit. Snapshot sebelumnya menyebut tabel `students`, `lecturers`, `technicians`, kolom tambahan `loans`/`schedules`, dan bucket `loan-forms` belum tersedia. Itu mengisyaratkan fitur belum diterapkan, tetapi belum membuktikan bahwa seluruh SQL migration tersebut belum pernah diterapkan sebagian atau diubah manual.
 
-## Perbedaan schema pada snapshot audit sebelumnya
+## Perbedaan schema Production yang telah diperiksa read-only
 
-Status berikut belum diverifikasi ulang terhadap Production:
+Query `information_schema.columns` tidak menemukan `public.students`, `public.lecturers`, atau `public.technicians`. Query terhadap `public.schedules` menunjukkan schema lama: `schedule_date` `NOT NULL`, serta tidak ada `day_of_week` dan `workflow_status`. Query `pg_proc` tidak menemukan `import_students_batch`, `import_lecturers_batch`, `import_lab_schedules_batch`, `check_lab_schedule_conflicts`, maupun `log_technician_export`.
 
-- `public.students`, `public.lecturers`, dan `public.technicians` belum ada.
-- Kolom relasi akademik di `loans` dan `schedules` belum ada.
-- Bucket `loan-forms` belum ada.
+Metadata lain yang diperiksa:
+
+- `schedules` memiliki RLS aktif dan grants SELECT untuk `anon`/`authenticated`; policy public-read yang ada mengizinkan baris berstatus bukan `dibatalkan`. Karena tidak ada workflow field terpisah, jadwal draft belum terlindungi oleh filter published yang dibutuhkan frontend.
+- Policy `laboratories` membolehkan public read untuk lab aktif dan membatasi DML kepada Super Admin/Admin Lab; `profiles` membatasi read ke self/staff, update self, dan ALL untuk Super Admin. Ini snapshot predicate/grant, bukan uji request efektif sebagai tiap role.
+- Bucket `lab-media` ada dan public (5 MiB, PNG/JPEG/WebP); `sop-pdfs` ada dan private (10 MiB, PDF). Bucket `loan-forms` tidak ditemukan.
+- Isi SQL remote, ACL seluruh object/function, dan seluruh catalog enum/index/trigger belum diverifikasi.
+
+Catatan snapshot audit sebelumnya juga menyebut:
+
 - Gedung SW1/SW2 masih `Gedung Seroja`.
 - Kategori legacy `SOP-01`–`SOP-10` sudah ada; empat kategori baru tidak boleh memakai ulang kode itu.
 - Ada 10 dokumen SOP draft yang harus dipertahankan.

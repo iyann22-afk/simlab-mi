@@ -16,7 +16,14 @@ import { supabase } from '../../lib/supabase';
 import { recordAuditLog } from '../../services/audit';
 import type { ScheduleItem, ScheduleWorkflowStatus } from '../../types/database';
 import { exportDirectoryRows } from '../../utils/academicDirectory';
-import { formatDateId, formatSupabaseError, formatTimeRange, getStatusBadgeClass, isMissingSchemaObjectError } from '../../utils/format';
+import {
+  formatDateId,
+  formatSupabaseError,
+  formatTimeRange,
+  getStatusBadgeClass,
+  isMissingSchemaObjectError,
+  SUPABASE_SCHEMA_DIAGNOSTIC_HINT,
+} from '../../utils/format';
 import {
   downloadScheduleTemplate,
   parseJadwalHtml,
@@ -93,10 +100,12 @@ export function LabSchedulePage({ labCode }: { labCode: 'SW1' | 'SW2' }) {
     skipped: number;
     failed: number;
   } | null>(null);
+  const scheduleWritesBlocked = loading || Boolean(error) || Boolean(conflictCheckUnavailable);
 
   const load = async () => {
     if (!supabase) {
       setLoading(false);
+      setError('Supabase belum dikonfigurasi; jadwal laboratorium tidak dapat dimuat.');
       return;
     }
     if (labsLoading && !labId) {
@@ -111,21 +120,28 @@ export function LabSchedulePage({ labCode }: { labCode: 'SW1' | 'SW2' }) {
     setError(null);
     setConflictCheckUnavailable(null);
     try {
-      const [schedRes, confRes] = await Promise.all([
-        supabase
+      const scheduleQuery = supabase
           .from('schedules')
           .select('*, laboratory:laboratories(id, code, name)')
           .eq('laboratory_id', labId)
           .neq('status', 'dibatalkan')
           .order('day_of_week', { ascending: true, nullsFirst: false })
           .order('schedule_date', { ascending: true, nullsFirst: false })
-          .order('start_time', { ascending: true }),
-        supabase.rpc('check_lab_schedule_conflicts', { p_laboratory_id: labId }),
+          .order('start_time', { ascending: true });
+      const [schedRes, confRes] = await Promise.all([
+        scheduleQuery,
+        canAuthor
+          ? supabase.rpc('check_lab_schedule_conflicts', { p_laboratory_id: labId })
+          : Promise.resolve({ data: [], error: null }),
       ]);
       if (confRes.error) {
         if (isMissingSchemaObjectError(confRes.error)) {
           setConflictCheckUnavailable(
-            'RPC pemeriksaan bentrok (check_lab_schedule_conflicts) belum tersedia — migrasi 202612020006 belum diterapkan.'
+            formatSupabaseError(
+              confRes.error,
+              'RPC pemeriksaan bentrok (check_lab_schedule_conflicts) tidak dapat diakses.',
+              SUPABASE_SCHEMA_DIAGNOSTIC_HINT
+            )
           );
           setConflicts([]);
         } else {
@@ -142,7 +158,7 @@ export function LabSchedulePage({ labCode }: { labCode: 'SW1' | 'SW2' }) {
         formatSupabaseError(
           err,
           `Gagal memuat jadwal ${labCode}`,
-          'Kolom/RPC jadwal SW1/SW2 membutuhkan migrasi 202612020006 diterapkan ke Supabase.'
+          SUPABASE_SCHEMA_DIAGNOSTIC_HINT
         )
       );
     } finally {
@@ -152,7 +168,7 @@ export function LabSchedulePage({ labCode }: { labCode: 'SW1' | 'SW2' }) {
 
   useEffect(() => {
     void load();
-  }, [labId, labCode, labsLoading]);
+  }, [labId, labCode, labsLoading, canAuthor]);
 
   const filterOptions = useMemo(() => {
     const years = new Set<string>();
@@ -234,6 +250,10 @@ export function LabSchedulePage({ labCode }: { labCode: 'SW1' | 'SW2' }) {
 
   const handleTransitionWorkflow = async (e: FormEvent) => {
     e.preventDefault();
+    if (scheduleWritesBlocked) {
+      setWorkflowError('Perubahan status diblokir sampai pemeriksaan bentrok jadwal tersedia.');
+      return;
+    }
     if (!supabase || !workflowTarget) return;
     setWorkflowError(null);
     setWorkflowSaving(true);
@@ -286,6 +306,10 @@ export function LabSchedulePage({ labCode }: { labCode: 'SW1' | 'SW2' }) {
   };
 
   const handleConfirmImport = async () => {
+    if (scheduleWritesBlocked) {
+      setImportError('Impor diblokir sampai pemeriksaan bentrok jadwal tersedia.');
+      return;
+    }
     if (!supabase || !importSummary) return;
     const roomRows = importSummary.accepted.filter((r) => r.lab_code === labCode);
     if (roomRows.length === 0) {
@@ -420,6 +444,7 @@ export function LabSchedulePage({ labCode }: { labCode: 'SW1' | 'SW2' }) {
           {canAuthor ? (
             <button
               type="button"
+              disabled={scheduleWritesBlocked}
               onClick={() => {
                 setImportOpen(true);
                 setImportSummary(null);
@@ -427,7 +452,7 @@ export function LabSchedulePage({ labCode }: { labCode: 'SW1' | 'SW2' }) {
                 setImportError(null);
                 setImportFileName('');
               }}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-cyan-400 px-3.5 py-2 text-xs font-semibold text-slate-950 hover:bg-cyan-300"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-cyan-400 px-3.5 py-2 text-xs font-semibold text-slate-950 hover:bg-cyan-300 disabled:cursor-not-allowed disabled:opacity-50"
             >
               <FileSpreadsheet className="h-3.5 w-3.5" /> Import HTML / XLSX
             </button>
@@ -437,9 +462,12 @@ export function LabSchedulePage({ labCode }: { labCode: 'SW1' | 'SW2' }) {
 
       {/* Status Konflik Backend */}
       {conflictCheckUnavailable ? (
-        <div className="flex items-center gap-2 rounded-xl border border-amber-500/40 bg-amber-950/30 px-4 py-2.5 text-xs text-amber-200">
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/40 bg-amber-950/30 px-4 py-2.5 text-xs text-amber-200">
           <AlertTriangle className="h-4 w-4 shrink-0 text-amber-400" />
           <span>{conflictCheckUnavailable}</span>
+          <button type="button" onClick={() => void load()} className="shrink-0 font-semibold underline">
+            Coba lagi
+          </button>
         </div>
       ) : conflicts.length > 0 ? (
         <div className="space-y-1.5 rounded-2xl border border-rose-500/40 bg-rose-950/30 p-4 text-xs text-rose-200">
@@ -660,7 +688,7 @@ export function LabSchedulePage({ labCode }: { labCode: 'SW1' | 'SW2' }) {
 
                       {canAuthor || canApprove ? (
                         <div className="flex flex-wrap gap-1.5 border-t border-slate-800/80 pt-2">
-                          {canAuthor && wf === 'draft' ? (
+                          {canAuthor && !scheduleWritesBlocked && wf === 'draft' ? (
                             <button
                               type="button"
                               onClick={() => openWorkflowModal(item, 'menunggu_verifikasi')}
@@ -669,7 +697,7 @@ export function LabSchedulePage({ labCode }: { labCode: 'SW1' | 'SW2' }) {
                               Ajukan Verifikasi
                             </button>
                           ) : null}
-                          {canApprove && (wf === 'draft' || wf === 'menunggu_verifikasi') ? (
+                          {canApprove && !scheduleWritesBlocked && (wf === 'draft' || wf === 'menunggu_verifikasi') ? (
                             <button
                               type="button"
                               onClick={() => openWorkflowModal(item, 'disetujui')}
@@ -678,7 +706,7 @@ export function LabSchedulePage({ labCode }: { labCode: 'SW1' | 'SW2' }) {
                               Setujui
                             </button>
                           ) : null}
-                          {canApprove && wf !== 'diterbitkan' && wf !== 'diarsipkan' ? (
+                          {canApprove && !scheduleWritesBlocked && wf !== 'diterbitkan' && wf !== 'diarsipkan' ? (
                             <button
                               type="button"
                               onClick={() => openWorkflowModal(item, 'diterbitkan')}
@@ -773,7 +801,7 @@ export function LabSchedulePage({ labCode }: { labCode: 'SW1' | 'SW2' }) {
                     {(canAuthor || canApprove) ? (
                       <td className="px-4 py-3 text-right">
                         <div className="inline-flex gap-1">
-                          {canAuthor && wf === 'draft' ? (
+                          {canAuthor && !scheduleWritesBlocked && wf === 'draft' ? (
                             <button
                               type="button"
                               onClick={() => openWorkflowModal(item, 'menunggu_verifikasi')}
@@ -782,7 +810,7 @@ export function LabSchedulePage({ labCode }: { labCode: 'SW1' | 'SW2' }) {
                               Verifikasi
                             </button>
                           ) : null}
-                          {canApprove && wf !== 'diterbitkan' && wf !== 'diarsipkan' ? (
+                          {canApprove && !scheduleWritesBlocked && wf !== 'diterbitkan' && wf !== 'diarsipkan' ? (
                             <button
                               type="button"
                               onClick={() => openWorkflowModal(item, 'diterbitkan')}
@@ -870,7 +898,7 @@ export function LabSchedulePage({ labCode }: { labCode: 'SW1' | 'SW2' }) {
             </button>
             <button
               type="submit"
-              disabled={workflowSaving}
+              disabled={workflowSaving || scheduleWritesBlocked}
               className="rounded-xl bg-cyan-400 px-4 py-2 font-semibold text-slate-950"
             >
               {workflowSaving ? 'Menyimpan...' : 'Simpan Status'}
@@ -977,6 +1005,7 @@ export function LabSchedulePage({ labCode }: { labCode: 'SW1' | 'SW2' }) {
                   type="button"
                   disabled={
                     importing ||
+                    scheduleWritesBlocked ||
                     importSummary.accepted.filter((r) => r.lab_code === labCode).length === 0
                   }
                   onClick={handleConfirmImport}

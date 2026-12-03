@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Plus, Save, Shield, Trash2, Users, Wrench } from 'lucide-react';
+import { Download, Plus, Save, Shield, Trash2, Users, Wrench } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useLabFilter } from '../../contexts/LabFilterContext';
 import { supabase } from '../../lib/supabase';
@@ -13,9 +13,14 @@ import type {
   TechnicianDirectory,
 } from '../../types/database';
 import { ROLE_LABELS } from '../../utils/rbac';
+import { exportDirectoryRows } from '../../utils/academicDirectory';
 import { EmptyState, ErrorState, LoadingState } from '../../components/common/StateViews';
 import { ActionReasonDialog } from '../../components/common/ModalDialog';
-import { formatSupabaseError, isMissingSchemaObjectError } from '../../utils/format';
+import {
+  formatSupabaseError,
+  isMissingSchemaObjectError,
+  SUPABASE_SCHEMA_DIAGNOSTIC_HINT,
+} from '../../utils/format';
 import { normalizeBuildingName } from '../../data/officialContacts';
 
 export function UsersPage() {
@@ -323,7 +328,7 @@ export function OrganizationAdminPage() {
 }
 
 export function TechniciansPage() {
-  const { profile, can } = useAuth();
+  const { can } = useAuth();
   const canWrite = can('directory.write');
   const [technicians, setTechnicians] = useState<TechnicianDirectory[]>([]);
   const [techProfiles, setTechProfiles] = useState<Profile[]>([]);
@@ -331,14 +336,30 @@ export function TechniciansPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [schemaNotice, setSchemaNotice] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<string | null>(null);
+  const [createOpen, setCreateOpen] = useState(false);
+  const [technicianForm, setTechnicianForm] = useState({
+    full_name: '',
+    academic_title: '',
+    nip: '',
+    personnel_type: 'Teknisi Laboratorium',
+    position_title: 'Teknisi Laboratorium',
+    building: 'Gedung Sakura',
+    room_scopes: ['SW1', 'SW2'],
+    user_id: '',
+    notes: '',
+  });
   const [editingTech, setEditingTech] = useState<TechnicianDirectory | null>(null);
   const [nipInput, setNipInput] = useState('');
   const [userIdInput, setUserIdInput] = useState('');
   const [saving, setSaving] = useState(false);
+  const [exporting, setExporting] = useState(false);
 
   const load = async () => {
     if (!supabase) {
       setLoading(false);
+      setError('Supabase belum dikonfigurasi; direktori teknisi tidak dapat dimuat.');
       return;
     }
     setLoading(true);
@@ -349,7 +370,7 @@ export function TechniciansPage() {
         .from('technicians')
         .select('*, user:profiles!technicians_user_id_fkey(id, full_name, email, role, is_active)')
         .order('full_name', { ascending: true }),
-      supabase.from('profiles').select('*').eq('role', 'teknisi'),
+      supabase.from('profiles').select('*').eq('role', 'teknisi').eq('is_active', true),
       supabase.from('organization_members').select('*').eq('role_type', 'teknisi'),
     ]);
     if (tRes.error) {
@@ -358,7 +379,7 @@ export function TechniciansPage() {
           formatSupabaseError(
             tRes.error,
             'Tabel teknisi belum tersedia',
-            'Terapkan migration 202612020006 agar direktori teknisi aktif di database Supabase.'
+            SUPABASE_SCHEMA_DIAGNOSTIC_HINT
           )
         );
         setTechnicians([]);
@@ -382,6 +403,99 @@ export function TechniciansPage() {
     void load();
   }, []);
 
+  const handleCreateTechnician = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!supabase) {
+      setFormError('Supabase belum dikonfigurasi; data teknisi tidak dapat disimpan.');
+      return;
+    }
+
+    const fullName = technicianForm.full_name.trim();
+    if (!fullName) {
+      setFormError('Nama lengkap teknisi wajib diisi.');
+      return;
+    }
+    if (technicianForm.room_scopes.length === 0) {
+      setFormError('Pilih setidaknya satu laboratorium.');
+      return;
+    }
+
+    setSaving(true);
+    setFormError(null);
+    try {
+      const { error: insertError } = await supabase.from('technicians').insert({
+        full_name: fullName,
+        academic_title: technicianForm.academic_title.trim() || null,
+        nip: technicianForm.nip.trim() || null,
+        personnel_type: technicianForm.personnel_type.trim(),
+        position_title: technicianForm.position_title.trim(),
+        building: technicianForm.building.trim(),
+        room_scopes: technicianForm.room_scopes,
+        user_id: technicianForm.user_id || null,
+        notes: technicianForm.notes.trim() || null,
+      });
+      if (insertError) throw insertError;
+
+      setCreateOpen(false);
+      setTechnicianForm({
+        full_name: '',
+        academic_title: '',
+        nip: '',
+        personnel_type: 'Teknisi Laboratorium',
+        position_title: 'Teknisi Laboratorium',
+        building: 'Gedung Sakura',
+        room_scopes: ['SW1', 'SW2'],
+        user_id: '',
+        notes: '',
+      });
+      setFeedback(`Data teknisi ${fullName} berhasil ditambahkan.`);
+      await load();
+    } catch (err) {
+      setFormError(formatSupabaseError(err, 'Gagal menambahkan data teknisi.'));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleExport = async (format: 'xlsx' | 'csv') => {
+    if (!supabase) {
+      setError('Supabase belum dikonfigurasi; ekspor direktori teknisi tidak dapat diaudit.');
+      return;
+    }
+
+    setExporting(true);
+    setError(null);
+    try {
+      const { error: auditError } = await supabase.rpc('log_technician_export', {
+        p_row_count: technicians.length,
+        p_format: format,
+      });
+      if (auditError) throw auditError;
+
+      exportDirectoryRows(
+        technicians.map((tech) => ({
+          nama_lengkap: tech.full_name,
+          gelar_akademik: tech.academic_title ?? '',
+          nip: tech.nip ?? '',
+          jenis_personel: tech.personnel_type,
+          jabatan: tech.position_title,
+          gedung: tech.building,
+          cakupan_ruangan: tech.room_scopes.join('/'),
+          status: tech.is_active ? 'Aktif' : 'Nonaktif',
+          email_akun: tech.user?.email ?? '',
+          catatan: tech.notes ?? '',
+        })),
+        'teknisi-silabsmi',
+        'Data_Teknisi',
+        format
+      );
+    } catch (err) {
+      setError(formatSupabaseError(err, 'Gagal mengekspor direktori teknisi'));
+    } finally {
+      setExporting(false);
+    }
+  };
+
   const saveTechnicianLink = async (e: FormEvent) => {
     e.preventDefault();
     if (!supabase || !editingTech) return;
@@ -399,13 +513,6 @@ export function TechniciansPage() {
       setSaving(false);
       return;
     }
-    await recordAuditLog({
-      actorId: profile?.id,
-      action: 'UPDATE_TECHNICIAN',
-      entityTable: 'technicians',
-      entityId: editingTech.id,
-      summary: `Memperbarui data teknisi ${editingTech.full_name}`,
-    });
     setEditingTech(null);
     setSaving(false);
     await load();
@@ -416,23 +523,189 @@ export function TechniciansPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="font-display text-2xl font-bold text-white">Data Teknisi Laboratorium</h1>
-        <p className="text-xs text-slate-400">
-          Satu teknisi melayani operasional Laboratorium Software 1 (SW1) dan Software 2 (SW2) di Gedung Sakura.
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="font-display text-2xl font-bold text-white">Data Teknisi Laboratorium</h1>
+          <p className="text-xs text-slate-400">
+            Satu teknisi melayani operasional Laboratorium Software 1 (SW1) dan Software 2 (SW2) di Gedung Sakura.
+          </p>
+        </div>
+        {canWrite && !schemaNotice ? (
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setFormError(null);
+                setCreateOpen((open) => !open);
+              }}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-cyan-400 px-3 py-2 text-xs font-semibold text-slate-950 hover:bg-cyan-300"
+            >
+              <Plus className="h-3.5 w-3.5" /> Tambah Teknisi
+            </button>
+            {technicians.length > 0
+              ? (['xlsx', 'csv'] as const).map((format) => (
+                  <button
+                    key={format}
+                    type="button"
+                    disabled={exporting}
+                    onClick={() => void handleExport(format)}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-semibold text-slate-200 hover:border-cyan-400/50 disabled:opacity-40"
+                  >
+                    <Download className="h-3.5 w-3.5" /> {format.toUpperCase()}
+                  </button>
+                ))
+              : null}
+          </div>
+        ) : null}
       </div>
 
       {schemaNotice ? (
         <ErrorState message={schemaNotice} onRetry={load} />
       ) : null}
 
-      {technicians.length === 0 && techProfiles.length === 0 && orgTechs.length === 0 ? (
+      {feedback ? (
+        <p className="rounded-xl border border-emerald-500/30 bg-emerald-950/20 p-3 text-xs text-emerald-200">
+          {feedback}
+        </p>
+      ) : null}
+
+      {createOpen && canWrite && !schemaNotice ? (
+        <form onSubmit={handleCreateTechnician} className="surface-admin space-y-4 rounded-2xl p-5 text-xs">
+          <h2 className="font-display text-lg font-bold text-white">Tambah Data Teknisi</h2>
+          {formError ? (
+            <p role="alert" className="rounded-xl border border-rose-500/40 bg-rose-950/30 p-3 text-rose-200">
+              {formError}
+            </p>
+          ) : null}
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <label className="space-y-1">
+              <span>Nama Lengkap *</span>
+              <input
+                required
+                value={technicianForm.full_name}
+                onChange={(e) => setTechnicianForm({ ...technicianForm, full_name: e.target.value })}
+                className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white"
+              />
+            </label>
+            <label className="space-y-1">
+              <span>Gelar Akademik</span>
+              <input
+                value={technicianForm.academic_title}
+                onChange={(e) => setTechnicianForm({ ...technicianForm, academic_title: e.target.value })}
+                className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white"
+              />
+            </label>
+            <label className="space-y-1">
+              <span>NIP</span>
+              <input
+                value={technicianForm.nip}
+                onChange={(e) => setTechnicianForm({ ...technicianForm, nip: e.target.value })}
+                className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 font-mono text-white"
+              />
+            </label>
+            <label className="space-y-1">
+              <span>Jenis Personel</span>
+              <input
+                value={technicianForm.personnel_type}
+                onChange={(e) => setTechnicianForm({ ...technicianForm, personnel_type: e.target.value })}
+                className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white"
+              />
+            </label>
+            <label className="space-y-1">
+              <span>Jabatan</span>
+              <input
+                value={technicianForm.position_title}
+                onChange={(e) => setTechnicianForm({ ...technicianForm, position_title: e.target.value })}
+                className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white"
+              />
+            </label>
+            <label className="space-y-1">
+              <span>Gedung</span>
+              <input
+                value={technicianForm.building}
+                onChange={(e) => setTechnicianForm({ ...technicianForm, building: e.target.value })}
+                className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white"
+              />
+            </label>
+            <label className="space-y-1 sm:col-span-2 lg:col-span-3">
+              <span>Laboratorium *</span>
+              <span className="flex flex-wrap gap-4">
+                {(['SW1', 'SW2'] as const).map((room) => (
+                  <span key={room} className="inline-flex items-center gap-2 text-slate-200">
+                    <input
+                      type="checkbox"
+                      checked={technicianForm.room_scopes.includes(room)}
+                      onChange={(e) =>
+                        setTechnicianForm({
+                          ...technicianForm,
+                          room_scopes: e.target.checked
+                            ? [...technicianForm.room_scopes, room]
+                            : technicianForm.room_scopes.filter((scope) => scope !== room),
+                        })
+                      }
+                    />
+                    {room}
+                  </span>
+                ))}
+              </span>
+            </label>
+            <label className="space-y-1 sm:col-span-2 lg:col-span-3">
+              <span>Akun teknisi yang sudah ada (opsional)</span>
+              <select
+                value={technicianForm.user_id}
+                onChange={(e) => setTechnicianForm({ ...technicianForm, user_id: e.target.value })}
+                className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white"
+              >
+                <option value="">Jangan hubungkan akun</option>
+                {techProfiles
+                  .filter((user) => !technicians.some((tech) => tech.user_id === user.id))
+                  .map((user) => (
+                    <option key={user.id} value={user.id}>
+                      {user.full_name} ({user.email})
+                    </option>
+                  ))}
+              </select>
+              <span className="block text-slate-500">Akun harus dibuat dan diverifikasi terpisah; form ini tidak membuat password.</span>
+            </label>
+            <label className="space-y-1 sm:col-span-2 lg:col-span-3">
+              <span>Catatan</span>
+              <textarea
+                rows={2}
+                value={technicianForm.notes}
+                onChange={(e) => setTechnicianForm({ ...technicianForm, notes: e.target.value })}
+                className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white"
+              />
+            </label>
+          </div>
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setCreateOpen(false);
+                setFormError(null);
+              }}
+              className="rounded-lg border border-slate-700 px-3 py-2 text-slate-300"
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              disabled={saving}
+              className="rounded-lg bg-cyan-400 px-3 py-2 font-semibold text-slate-950 disabled:opacity-50"
+            >
+              {saving ? 'Menyimpan...' : 'Simpan Teknisi'}
+            </button>
+          </div>
+        </form>
+      ) : null}
+
+      {!schemaNotice && technicians.length === 0 && techProfiles.length === 0 && orgTechs.length === 0 ? (
         <EmptyState
           title="Belum Ada Data Teknisi"
-          description="Terapkan migration direktori teknisi atau tetapkan role Teknisi pada menu Pengguna."
+          description="Tambahkan data teknisi atau tetapkan profil dengan role Teknisi pada menu Pengguna."
         />
-      ) : (
+      ) : null}
+      {!schemaNotice && (technicians.length > 0 || techProfiles.length > 0 || orgTechs.length > 0) ? (
         <div className="space-y-4">
           {technicians.length > 0 ? (
             <div className="grid gap-4 md:grid-cols-2">
@@ -563,7 +836,7 @@ export function TechniciansPage() {
             ))}
           </div>
         </div>
-      )}
+      ) : null}
     </div>
   );
 }

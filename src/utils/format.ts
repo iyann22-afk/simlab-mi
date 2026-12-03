@@ -138,6 +138,9 @@ interface SupabaseLikeError {
   hint?: string | null;
 }
 
+export const SUPABASE_SCHEMA_DIAGNOSTIC_HINT =
+  'Verifikasi riwayat migration, keberadaan objek dan hak aksesnya, serta schema cache PostgREST; untuk RPC, periksa signature dan EXECUTE grant. Error ini tidak membuktikan migration belum diterapkan.';
+
 export function isMissingSchemaObjectError(err: unknown): boolean {
   if (!err || typeof err !== 'object') return false;
   const e = err as SupabaseLikeError;

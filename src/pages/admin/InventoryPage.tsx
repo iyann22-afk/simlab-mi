@@ -41,7 +41,7 @@ const EMPTY_FORM = {
 
 export function InventoryPage() {
   const { profile, role, can } = useAuth();
-  const { selectedLab, laboratories, getLabIdByCode } = useLabFilter();
+  const { selectedLab, laboratories, getLabIdByCode, getSelectedLabId } = useLabFilter();
   const canWrite = can('inventory.write');
   const isTechOnly = !canWrite && role === 'teknisi';
   const canUpdateCondition = canWrite || isTechOnly;
@@ -74,7 +74,7 @@ export function InventoryPage() {
     setLoading(true);
     setError(null);
     try {
-      const targetLabId = selectedLab === 'ALL' ? null : getLabIdByCode(selectedLab);
+      const targetLabId = getSelectedLabId();
       let invQuery = supabase
         .from('inventory_items')
         .select('*, laboratory:laboratories(id, code, name), category:inventory_categories(id, code, name)')

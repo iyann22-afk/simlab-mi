@@ -3,7 +3,6 @@ import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
 import {
   Activity,
   BarChart3,
-  BookOpen,
   Calendar,
   CalendarCheck2,
   ClipboardCheck,
@@ -11,7 +10,6 @@ import {
   FileSpreadsheet,
   FolderTree,
   GraduationCap,
-  HardDrive,
   Image,
   LayoutDashboard,
   LogOut,
@@ -48,7 +46,6 @@ const SIDEBAR_ITEMS: SidebarItem[] = [
   { to: '/dashboard/kategori', label: 'Kategori Barang', icon: FolderTree, permission: 'inventory.view' },
   { to: '/dashboard/import', label: 'Import Excel/CSV', icon: FileSpreadsheet, permission: 'inventory.import' },
   { to: '/dashboard/komputer', label: 'Data Komputer', icon: Monitor, permission: 'computers.view' },
-  { to: '/dashboard/software', label: 'Katalog Software', icon: HardDrive, permission: 'computers.view' },
   { to: '/dashboard/peminjaman', label: 'Peminjaman', icon: ClipboardCheck, permission: 'loans.request' },
   { to: '/dashboard/pengembalian', label: 'Pengembalian', icon: RotateCcw, permission: 'loans.process' },
   {
@@ -73,7 +70,6 @@ const SIDEBAR_ITEMS: SidebarItem[] = [
   { to: '/dashboard/maintenance', label: 'Maintenance', icon: Activity, permission: 'maintenance.write' },
   { to: '/dashboard/helpdesk', label: 'Laporan Kerusakan', icon: Shield, permission: 'helpdesk.report' },
   { to: '/dashboard/sop', label: 'Manajemen SOP', icon: FileCheck2, permission: 'sop.view_drafts' },
-  { to: '/dashboard/materi', label: 'Materi Praktikum', icon: BookOpen, permission: 'schedules.view' },
   { to: '/dashboard/pengumuman', label: 'Pengumuman', icon: Megaphone, permission: 'announcements.write' },
   { to: '/dashboard/galeri', label: 'Galeri', icon: Image, permission: 'announcements.write' },
   { to: '/dashboard/laporan', label: 'Laporan', icon: BarChart3, permission: 'reports.view' },

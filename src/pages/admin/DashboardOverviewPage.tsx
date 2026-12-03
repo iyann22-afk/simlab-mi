@@ -12,6 +12,12 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useLabFilter } from '../../contexts/LabFilterContext';
+import {
+  summarizeVerifiedFacilities,
+  VERIFIED_LAB_FACILITIES,
+  VERIFIED_SHARED_NETWORK,
+  type FacilityLabCode,
+} from '../../data/verifiedFacilities';
 import { supabase } from '../../lib/supabase';
 import type { AuditLog, ScheduleItem } from '../../types/database';
 import { ACTIVITY_TYPE_LABELS, formatDateId, formatDateTimeId, formatTimeRange } from '../../utils/format';
@@ -31,9 +37,70 @@ interface DashboardMetrics {
   recentActivities: AuditLog[];
 }
 
+function VerifiedFacilitiesPanel({ labCode }: { labCode?: FacilityLabCode }) {
+  const totals = summarizeVerifiedFacilities(labCode);
+  const labs = VERIFIED_LAB_FACILITIES.filter((lab) => !labCode || lab.code === labCode);
+
+  return (
+    <section className="surface-admin space-y-4 rounded-2xl p-5">
+      <div>
+        <span className="font-mono text-[10px] uppercase tracking-widest text-teal-300">
+          Dokumen fasilitas + konfirmasi pengelola
+        </span>
+        <h2 className="mt-1 font-display text-lg font-bold text-white">
+          Ringkasan Fasilitas Terkonfirmasi
+        </h2>
+        <p className="mt-1 text-xs text-slate-400">
+          Angka ini sama dengan ringkasan publik dan belum dihitung sebagai baris inventaris Supabase.
+        </p>
+      </div>
+
+      <div className="grid gap-3 sm:grid-cols-3">
+        {[
+          { label: 'Unit dengan jumlah tercantum', value: totals.countedUnitCount, note: 'PC + switch' },
+          {
+            label: 'PC kondisi baik',
+            value: `${totals.goodComputerCount} / ${totals.computerCount}`,
+            note: 'Konfirmasi pengelola',
+          },
+          { label: 'Workstation PC', value: totals.computerCount, note: 'Jumlah dari dokumen' },
+        ].map((item) => (
+          <div key={item.label} className="rounded-xl border border-slate-800 bg-slate-900/60 p-4">
+            <p className="text-xs text-slate-400">{item.label}</p>
+            <p className="mt-2 font-display text-2xl font-bold text-white">{item.value}</p>
+            <p className="mt-1 text-[11px] text-slate-500">{item.note}</p>
+          </div>
+        ))}
+      </div>
+
+      <div className="grid gap-3 md:grid-cols-2">
+        {labs.map((lab) => (
+          <div key={lab.code} className="rounded-xl border border-slate-800 bg-slate-900/40 p-4">
+            <h3 className="font-semibold text-white">{lab.code} · {lab.name}</h3>
+            <p className="mt-2 text-xs text-slate-300">
+              PC {lab.computerCount}/{lab.computerCount} baik · Switch {lab.switch.quantity} ×{' '}
+              {lab.switch.model} ({lab.switch.ports} port)
+            </p>
+            <p className="mt-1 text-xs text-slate-400">
+              TV {lab.television.brand} {lab.television.model}; jumlah tidak dicantumkan.
+            </p>
+          </div>
+        ))}
+      </div>
+
+      <p className="text-xs text-slate-500">
+        Router {VERIFIED_SHARED_NETWORK.router.brand} {VERIFIED_SHARED_NETWORK.router.model} tercantum tanpa
+        jumlah/lokasi. Unit terhitung hanya PC dan switch; kategori lain tidak diberi jumlah rekaan.
+      </p>
+    </section>
+  );
+}
+
 export function DashboardOverviewPage() {
   const { can } = useAuth();
-  const { selectedLab, laboratories, getLabIdByCode } = useLabFilter();
+  const { selectedLab, laboratories, getSelectedLabId } = useLabFilter();
+  const verifiedLabCode: FacilityLabCode | undefined =
+    selectedLab === 'SW1' || selectedLab === 'SW2' ? selectedLab : undefined;
   const isStaff = can('inventory.view');
   const canAudit = can('audit.view');
 
@@ -49,7 +116,7 @@ export function DashboardOverviewPage() {
     setLoading(true);
     setError(null);
     try {
-      const targetLabId = selectedLab === 'ALL' ? null : getLabIdByCode(selectedLab);
+      const targetLabId = getSelectedLabId();
 
       const loanQuery = supabase.from('loans').select('id, laboratory_id, status');
       const bookingQuery = supabase.from('room_bookings').select('id, laboratory_id, status');
@@ -156,23 +223,40 @@ export function DashboardOverviewPage() {
 
   if (!supabase) {
     return (
-      <EmptyState
-        title="Database Belum Tersambung"
-        description="Konfigurasikan Supabase pada .env.local untuk menampilkan statistik operasional aktual SILABSMI."
-      />
+      <div className="space-y-6">
+        <VerifiedFacilitiesPanel labCode={verifiedLabCode} />
+        <EmptyState
+          title="Database Belum Tersambung"
+          description="Statistik transaksi dan inventaris tersimpan belum dapat dimuat."
+        />
+      </div>
     );
   }
 
-  if (loading) return <LoadingState message="Memuat statistik operasional..." />;
-  if (error) return <ErrorState message={error} onRetry={load} />;
-  if (!metrics) return null;
+  if (loading) {
+    return (
+      <div className="space-y-6">
+        <VerifiedFacilitiesPanel labCode={verifiedLabCode} />
+        <LoadingState message="Memuat statistik operasional..." />
+      </div>
+    );
+  }
+  if (error) {
+    return (
+      <div className="space-y-6">
+        <VerifiedFacilitiesPanel labCode={verifiedLabCode} />
+        <ErrorState message={error} onRetry={load} />
+      </div>
+    );
+  }
+  if (!metrics) return <VerifiedFacilitiesPanel labCode={verifiedLabCode} />;
 
   const cards = isStaff
     ? [
-        { label: 'Total Inventaris', value: metrics.totalInventoryUnits, icon: Package, accent: 'text-cyan-300' },
-        { label: 'Total Komputer', value: metrics.totalComputers, icon: Monitor, accent: 'text-sky-300' },
-        { label: 'Perangkat Baik', value: metrics.goodDevices, icon: Activity, accent: 'text-emerald-300' },
-        { label: 'Perangkat Rusak', value: metrics.damagedDevices, icon: AlertTriangle, accent: 'text-rose-300' },
+        { label: 'Inventaris tercatat di DB', value: metrics.totalInventoryUnits, icon: Package, accent: 'text-cyan-300' },
+        { label: 'PC tercatat di DB', value: metrics.totalComputers, icon: Monitor, accent: 'text-sky-300' },
+        { label: 'Aset baik tercatat di DB', value: metrics.goodDevices, icon: Activity, accent: 'text-emerald-300' },
+        { label: 'Aset rusak tercatat di DB', value: metrics.damagedDevices, icon: AlertTriangle, accent: 'text-rose-300' },
         { label: 'Peminjaman Aktif', value: metrics.activeLoans, icon: ClipboardList, accent: 'text-cyan-300' },
         { label: 'Pengajuan Menunggu', value: metrics.pendingRequests, icon: ShieldAlert, accent: 'text-amber-300' },
         { label: 'Maintenance Aktif', value: metrics.activeMaintenance, icon: Wrench, accent: 'text-teal-300' },
@@ -190,9 +274,11 @@ export function DashboardOverviewPage() {
       <div>
         <h1 className="font-display text-2xl font-bold text-white">Dashboard Operasional SILABSMI</h1>
         <p className="text-xs text-slate-400">
-          Statistik aktual dari database ({selectedLab === 'ALL' ? 'Semua Laboratorium' : selectedLab}).
+          Statistik transaksi dan inventaris tersimpan ({selectedLab === 'ALL' ? 'Semua Laboratorium' : selectedLab}).
         </p>
       </div>
+
+      <VerifiedFacilitiesPanel labCode={verifiedLabCode} />
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {cards.map((card) => (
@@ -210,9 +296,9 @@ export function DashboardOverviewPage() {
         {isStaff ? (
           <div className="surface-admin rounded-2xl p-5 lg:col-span-6">
             <h2 className="font-display text-sm font-bold text-white">
-              Perbandingan Software 1 vs Software 2
+              Perbandingan inventaris yang tercatat di database
             </h2>
-            <p className="mb-4 text-xs text-slate-400">Jumlah aset, komputer, dan kondisi rusak per ruang</p>
+            <p className="mb-4 text-xs text-slate-400">Tidak termasuk perangkat yang baru terdata pada dokumen sumber.</p>
             <div className="h-64 w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={metrics.roomComparison}>
