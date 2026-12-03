@@ -52,7 +52,11 @@ export function FasilitasPage() {
 
       <section aria-label="Ringkasan fasilitas terverifikasi" className="grid gap-4 sm:grid-cols-3">
         {[
-          { label: 'Unit dengan jumlah tercantum', value: totals.countedUnitCount, note: 'PC dan switch' },
+          {
+            label: 'Unit dengan jumlah tercantum',
+            value: totals.countedUnitCount,
+            note: 'PC, switch, dan TV',
+          },
           {
             label: 'PC dalam kondisi baik',
             value: `${totals.goodComputerCount} / ${totals.computerCount}`,
@@ -116,9 +120,13 @@ export function FasilitasPage() {
                   <Tv className="h-4 w-4 text-cyan-300" />
                   <h4 className="mt-3 text-sm font-semibold text-white">Televisi LED</h4>
                   <p className="mt-1 text-sm font-semibold text-white">
+                    {lab.television.quantity === null
+                      ? 'Jumlah tidak tercantum'
+                      : `${lab.television.quantity} unit`}
+                  </p>
+                  <p className="mt-1 text-xs text-slate-400">
                     {lab.television.brand} {lab.television.model}
                   </p>
-                  <p className="mt-1 text-xs text-slate-400">Jumlah tidak tercantum pada dokumen</p>
                 </div>
               </div>
             </article>
@@ -178,8 +186,9 @@ export function FasilitasPage() {
       </section>
 
       <p className="text-xs leading-relaxed text-slate-500">
-        Sumber: {VERIFIED_FACILITY_SOURCE}. Total unit yang dihitung hanya PC dan switch (40 PC + 4 switch);
-        televisi dan router tetap ditampilkan tanpa menebak jumlahnya. Data ini adalah ringkasan sumber,
+        Sumber: {VERIFIED_FACILITY_SOURCE}. Total unit yang dihitung mencakup PC, switch, dan televisi
+        (40 PC + 4 switch + 2 TV);
+        router tetap ditampilkan tanpa menebak jumlahnya. Data ini adalah ringkasan sumber,
         belum merupakan catatan inventaris individual di Supabase.
       </p>
     </div>

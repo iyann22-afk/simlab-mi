@@ -20,3 +20,7 @@ Migration `202612020006_silabmi_directory_schedules_loans.sql` menambahkan `loan
 ## Kompatibilitas query jadwal publik
 
 Frontend mencoba RPC `get_public_schedules` terlebih dahulu. Hanya jika RPC tidak ditemukan (`PGRST202`), frontend memakai kolom publik dari schema jadwal lama dan mengikuti policy `status <> 'dibatalkan'`; error lain tetap ditampilkan. Schema lama tidak membedakan draft dari jadwal terbit, jadi jangan menyimpan draft ke schema tersebut. Fallback ini memperbaiki mismatch kolom, tetapi bukan pengganti migration/policy workflow publikasi.
+
+## Ringkasan kuantitas fasilitas terverifikasi
+
+Konfirmasi pemilik menetapkan satu Televisi LED Polytron pada SW1 dan satu pada SW2. Ringkasan publik menghitung 40 PC, 4 switch, dan 2 TV (total 46 unit); router tetap tidak dihitung karena jumlah/lokasi belum dikonfirmasi. Angka ini hanya ringkasan fasilitas, bukan catatan inventaris di Supabase.

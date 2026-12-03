@@ -27,7 +27,7 @@ export const VERIFIED_LAB_FACILITIES = [
     television: {
       model: 'PLD 75UG5959',
       brand: 'Polytron',
-      quantity: null,
+      quantity: 1,
     },
   },
   {
@@ -43,7 +43,7 @@ export const VERIFIED_LAB_FACILITIES = [
     television: {
       model: 'PLD 75UG5959',
       brand: 'Polytron',
-      quantity: null,
+      quantity: 1,
     },
   },
 ] as const;
@@ -65,15 +65,18 @@ export function summarizeVerifiedFacilities(labCode?: FacilityLabCode) {
     : VERIFIED_LAB_FACILITIES;
   let computerCount = 0;
   let switchCount = 0;
+  let televisionCount = 0;
   for (const lab of labs) {
     computerCount += lab.computerCount;
     switchCount += lab.switch.quantity;
+    televisionCount += lab.television.quantity ?? 0;
   }
 
   return {
     computerCount,
     goodComputerCount: computerCount,
     switchCount,
-    countedUnitCount: computerCount + switchCount,
+    televisionCount,
+    countedUnitCount: computerCount + switchCount + televisionCount,
   };
 }

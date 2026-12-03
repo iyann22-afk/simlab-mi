@@ -58,7 +58,11 @@ function VerifiedFacilitiesPanel({ labCode }: { labCode?: FacilityLabCode }) {
 
       <div className="grid gap-3 sm:grid-cols-3">
         {[
-          { label: 'Unit dengan jumlah tercantum', value: totals.countedUnitCount, note: 'PC + switch' },
+          {
+            label: 'Unit dengan jumlah tercantum',
+            value: totals.countedUnitCount,
+            note: 'PC + switch + TV',
+          },
           {
             label: 'PC kondisi baik',
             value: `${totals.goodComputerCount} / ${totals.computerCount}`,
@@ -83,7 +87,8 @@ function VerifiedFacilitiesPanel({ labCode }: { labCode?: FacilityLabCode }) {
               {lab.switch.model} ({lab.switch.ports} port)
             </p>
             <p className="mt-1 text-xs text-slate-400">
-              TV {lab.television.brand} {lab.television.model}; jumlah tidak dicantumkan.
+              TV {lab.television.quantity === null ? 'jumlah tidak dicantumkan' : `${lab.television.quantity} unit`} ·{' '}
+              {lab.television.brand} {lab.television.model}
             </p>
           </div>
         ))}
@@ -91,7 +96,7 @@ function VerifiedFacilitiesPanel({ labCode }: { labCode?: FacilityLabCode }) {
 
       <p className="text-xs text-slate-500">
         Router {VERIFIED_SHARED_NETWORK.router.brand} {VERIFIED_SHARED_NETWORK.router.model} tercantum tanpa
-        jumlah/lokasi. Unit terhitung hanya PC dan switch; kategori lain tidak diberi jumlah rekaan.
+        jumlah/lokasi. Unit terhitung mencakup PC, switch, dan TV; router tidak dihitung.
       </p>
     </section>
   );

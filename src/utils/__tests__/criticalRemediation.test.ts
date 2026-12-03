@@ -138,21 +138,24 @@ describe('SILABSMI critical remediation SQL contracts', () => {
       computerCount: 40,
       goodComputerCount: 40,
       switchCount: 4,
-      countedUnitCount: 44,
+      televisionCount: 2,
+      countedUnitCount: 46,
     });
     expect(summarizeVerifiedFacilities('SW1')).toEqual({
       computerCount: 10,
       goodComputerCount: 10,
       switchCount: 2,
-      countedUnitCount: 12,
+      televisionCount: 1,
+      countedUnitCount: 13,
     });
     expect(summarizeVerifiedFacilities('SW2')).toEqual({
       computerCount: 30,
       goodComputerCount: 30,
       switchCount: 2,
-      countedUnitCount: 32,
+      televisionCount: 1,
+      countedUnitCount: 33,
     });
-    expect(VERIFIED_LAB_FACILITIES.every((lab) => lab.television.quantity === null)).toBe(true);
+    expect(VERIFIED_LAB_FACILITIES.every((lab) => lab.television.quantity === 1)).toBe(true);
     expect(VERIFIED_SHARED_NETWORK.router.quantity).toBeNull();
     expect(homePage).toContain('summarizeVerifiedFacilities');
     expect(facilitiesPage).toContain('summarizeVerifiedFacilities');

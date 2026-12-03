@@ -320,7 +320,7 @@ export function HomePage() {
               {
                 label: 'Unit dengan jumlah tercantum',
                 value: verifiedFacilityTotals.countedUnitCount,
-                note: '40 PC + 4 switch; TV/router tidak dihitung',
+                note: '40 PC + 4 switch + 2 TV',
                 icon: PackageCheck,
               },
               {
@@ -439,7 +439,7 @@ export function HomePage() {
           })}
         </div>
         <p className="mt-4 text-xs text-slate-500">
-          * Termasuk PC dan switch yang jumlahnya tercantum pada dokumen; jumlah TV dan router tidak disebutkan.
+          * Termasuk PC, switch, dan TV terkonfirmasi; jumlah router tidak disebutkan.
         </p>
       </RevealSection>
 
@@ -486,8 +486,8 @@ export function HomePage() {
               {
                 icon: Tv,
                 title: 'Televisi LED',
-                quantity: 'Jumlah tidak tercantum',
-                details: `Polytron ${VERIFIED_LAB_FACILITIES[0].television.model} tercantum untuk SW1 dan SW2.`,
+                quantity: `${verifiedFacilityTotals.televisionCount} unit`,
+                details: `SW1 ${VERIFIED_LAB_FACILITIES[0].television.quantity} · SW2 ${VERIFIED_LAB_FACILITIES[1].television.quantity} · Polytron ${VERIFIED_LAB_FACILITIES[0].television.model}.`,
               },
               {
                 icon: Wifi,
