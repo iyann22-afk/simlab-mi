@@ -35,7 +35,7 @@ import type {
   Announcement,
   GalleryItem,
   Laboratory,
-  ScheduleItem,
+  PublicScheduleItem,
 } from '../../types/database';
 import { ACTIVITY_TYPE_LABELS, formatDateId, formatSupabaseError, formatTimeRange } from '../../utils/format';
 import { EmptyState, ErrorState } from '../../components/common/StateViews';
@@ -89,7 +89,7 @@ export function HomePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [labs, setLabs] = useState<Laboratory[]>([]);
-  const [schedules, setSchedules] = useState<ScheduleItem[]>([]);
+  const [schedules, setSchedules] = useState<PublicScheduleItem[]>([]);
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
   const [galleries, setGalleries] = useState<GalleryItem[]>([]);
 
@@ -582,11 +582,13 @@ export function HomePage() {
                       </div>
                       <h3 className="mt-1 font-display text-sm font-semibold text-white">{item.title}</h3>
                       <p className="text-xs text-slate-400">
-                        {item.lecturer_name || item.student_name || 'Laboratorium Software'}
+                        {item.lecturer_name || 'Laboratorium Software'}
                       </p>
                     </div>
                     <div className="text-right text-xs">
-                      <p className="font-mono text-slate-200">{formatDateId(item.schedule_date)}</p>
+                      <p className="font-mono text-slate-200">
+                        {item.schedule_date ? formatDateId(item.schedule_date) : item.day_name || '—'}
+                      </p>
                       <p className="text-slate-400">{formatTimeRange(item.start_time, item.end_time)}</p>
                     </div>
                   </div>

@@ -1,11 +1,10 @@
 import { supabase } from '../lib/supabase';
-import { isMissingSchemaObjectError } from '../utils/format';
 import type {
   Announcement,
   GalleryItem,
   Laboratory,
   LaboratoryRule,
-  ScheduleItem,
+  PublicScheduleItem,
 } from '../types/database';
 
 export interface PublicLabSummary {
@@ -48,49 +47,49 @@ export async function fetchPublicLabSummary(): Promise<PublicLabSummary[]> {
   return (data ?? []) as PublicLabSummary[];
 }
 
-export async function fetchPublicSchedules(limit = 30, upcomingOnly = false): Promise<ScheduleItem[]> {
+export async function fetchPublicSchedules(
+  limit = 30,
+  upcomingOnly = false,
+  laboratoryId: string | null = null
+): Promise<PublicScheduleItem[]> {
   const client = requirePublicSupabase();
-  const today = new Date().toISOString().slice(0, 10);
+  const { data, error } = await client.rpc('get_public_schedules', {
+    p_limit: limit,
+    p_upcoming_only: upcomingOnly,
+    p_laboratory_id: laboratoryId,
+  });
+  if (!error) return (data ?? []) as PublicScheduleItem[];
+  if (error.code !== 'PGRST202') throw error;
 
-  let query = client
+  let legacyQuery = client
     .from('schedules')
-    .select('*, laboratory:laboratories(id, code, name)')
-    .neq('status', 'dibatalkan')
-    .eq('workflow_status', 'diterbitkan');
+    .select(
+      'id, laboratory_id, activity_type, title, course_name, class_name, lecturer_name, schedule_date, start_time, end_time, location_detail, status'
+    )
+    .neq('status', 'dibatalkan');
+
+  if (laboratoryId) legacyQuery = legacyQuery.eq('laboratory_id', laboratoryId);
   if (upcomingOnly) {
-    query = query.gte('schedule_date', today);
+    legacyQuery = legacyQuery.gte('schedule_date', new Date().toISOString().slice(0, 10));
   }
-  const { data, error } = await query
-    .order('schedule_date', { ascending: true, nullsFirst: false })
-    .order('day_of_week', { ascending: true, nullsFirst: false })
+
+  const legacyResult = await legacyQuery
+    .order('schedule_date', { ascending: true })
     .order('start_time', { ascending: true })
     .limit(limit);
+  if (legacyResult.error) throw legacyResult.error;
 
-  if (!error) {
-    return (data ?? []) as ScheduleItem[];
-  }
+  const rows = legacyResult.data ?? [];
+  if (rows.length === 0) return [];
 
-  // Use a narrower published-schedule query when optional schema objects are unavailable.
-  if (isMissingSchemaObjectError(error)) {
-    let workflowQuery = client
-      .from('schedules')
-      .select('*, laboratory:laboratories(id, code, name)')
-      .neq('status', 'dibatalkan')
-      .eq('workflow_status', 'diterbitkan');
-    if (upcomingOnly) {
-      workflowQuery = workflowQuery.gte('schedule_date', today);
-    }
-    const workflowRes = await workflowQuery
-      .order('schedule_date', { ascending: true })
-      .order('start_time', { ascending: true })
-      .limit(limit);
-    if (!workflowRes.error) {
-      return (workflowRes.data ?? []) as ScheduleItem[];
-    }
-    throw workflowRes.error;
-  }
-
-  throw error;
+  const laboratories = await fetchPublicLaboratories();
+  const laboratoriesById = new Map(laboratories.map((lab) => [lab.id, lab]));
+  return rows
+    .filter((row) => laboratoriesById.has(row.laboratory_id))
+    .map((row) => ({
+      ...row,
+      laboratory: laboratoriesById.get(row.laboratory_id),
+    })) as PublicScheduleItem[];
 }
 
 export async function fetchPublicAnnouncements(limit = 20): Promise<Announcement[]> {

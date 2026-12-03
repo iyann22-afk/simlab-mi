@@ -313,11 +313,21 @@ describe('SILABSMI critical remediation SQL contracts', () => {
     );
   });
 
-  it('never falls back to reading schedules without the published-workflow filter', () => {
-    expect(publicData).toContain(".eq('workflow_status', 'diterbitkan')");
-    expect(publicData).toContain('if (isMissingSchemaObjectError(error))');
-    expect(publicData).toContain('throw workflowRes.error;');
-    expect(publicData).not.toContain('legacyQuery');
+  it('uses a public-column schedule fallback only when the RPC is missing', () => {
+    expect(publicData).toContain("rpc('get_public_schedules'");
+    expect(publicData).toContain("if (error.code !== 'PGRST202') throw error;");
+    expect(publicData).toContain(".from('schedules')");
+    expect(publicData).toContain(".neq('status', 'dibatalkan')");
+    expect(publicData).toContain(
+      'id, laboratory_id, activity_type, title, course_name, class_name, lecturer_name, schedule_date, start_time, end_time, location_detail, status'
+    );
+    expect(publicData).not.toMatch(/student_name|examiners|verification_note|source_slot_key/);
+    expect(jadwalPage).not.toContain('item.student_name');
+    expect(homePage).not.toContain('item.student_name');
+    expect(dashboardOverview).toContain('fetchPublicSchedules(6, true, targetLabId)');
+  });
+
+  it('keeps schedule schema errors visible when public RPCs are unavailable', () => {
     expect(jadwalPage).toContain('formatSupabaseError(');
     expect(jadwalPage).toContain('SUPABASE_SCHEMA_DIAGNOSTIC_HINT');
   });

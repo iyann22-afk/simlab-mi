@@ -16,3 +16,7 @@ Direktori mahasiswa hanya dapat dibaca penuh oleh Super Admin dan Admin Lab; mah
 ## Reservasi stok peminjaman
 
 Migration `202612020006_silabmi_directory_schedules_loans.sql` menambahkan `loans.stock_reserved`. Persetujuan menjadi titik reservasi: RPC mengunci baris inventaris, memeriksa jumlah tersedia, lalu mengurangi stok dalam transaksi yang sama. Serah terima tidak mengurangi stok lagi. Penolakan setelah persetujuan dan pengembalian melepas reservasi satu kali. Migration menandai pinjaman aktif lama dan mencoba mereservasi pinjaman berstatus `disetujui`; migration berhenti dengan error jika stok tidak cukup agar admin dapat merekonsiliasi data sebelum penerapan.
+
+## Kompatibilitas query jadwal publik
+
+Frontend mencoba RPC `get_public_schedules` terlebih dahulu. Hanya jika RPC tidak ditemukan (`PGRST202`), frontend memakai kolom publik dari schema jadwal lama dan mengikuti policy `status <> 'dibatalkan'`; error lain tetap ditampilkan. Schema lama tidak membedakan draft dari jadwal terbit, jadi jangan menyimpan draft ke schema tersebut. Fallback ini memperbaiki mismatch kolom, tetapi bukan pengganti migration/policy workflow publikasi.

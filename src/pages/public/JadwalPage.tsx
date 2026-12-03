@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Calendar, Clock, Filter, List } from 'lucide-react';
 import { fetchPublicSchedules } from '../../services/publicData';
-import type { ScheduleActivityType, ScheduleItem } from '../../types/database';
+import type { PublicScheduleItem, ScheduleActivityType } from '../../types/database';
 import {
   ACTIVITY_TYPE_LABELS,
   formatDateId,
@@ -13,7 +13,7 @@ import {
 import { EmptyState, ErrorState, LoadingState } from '../../components/common/StateViews';
 
 export function JadwalPage() {
-  const [items, setItems] = useState<ScheduleItem[]>([]);
+  const [items, setItems] = useState<PublicScheduleItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [roomFilter, setRoomFilter] = useState<'ALL' | 'SW1' | 'SW2'>('ALL');
@@ -53,7 +53,7 @@ export function JadwalPage() {
   }, [items, roomFilter, typeFilter, dateFilter]);
 
   const groupedByDate = useMemo(() => {
-    const map = new Map<string, ScheduleItem[]>();
+    const map = new Map<string, PublicScheduleItem[]>();
     for (const item of filtered) {
       const key = item.schedule_date || item.day_name || 'Terjadwal';
       const list = map.get(key) ?? [];
@@ -176,7 +176,7 @@ export function JadwalPage() {
                 </div>
                 <h2 className="font-display text-base font-bold text-white">{item.title}</h2>
                 <p className="text-xs text-slate-400">
-                  {[item.course_name, item.class_name, item.lecturer_name, item.student_name]
+                  {[item.course_name, item.class_name, item.lecturer_name]
                     .filter(Boolean)
                     .join(' · ') || 'Kegiatan Terjadwal'}
                 </p>

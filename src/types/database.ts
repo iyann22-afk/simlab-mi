@@ -279,6 +279,37 @@ export interface ScheduleItem {
   laboratory?: Pick<Laboratory, 'id' | 'code' | 'name'>;
 }
 
+export type PublicScheduleItem = Pick<
+  ScheduleItem,
+  | 'id'
+  | 'laboratory_id'
+  | 'activity_type'
+  | 'title'
+  | 'course_name'
+  | 'class_name'
+  | 'lecturer_name'
+  | 'schedule_date'
+  | 'start_time'
+  | 'end_time'
+  | 'location_detail'
+  | 'status'
+  | 'academic_year'
+  | 'academic_semester'
+  | 'semester_number'
+  | 'cohort_year'
+  | 'participant_classes'
+  | 'day_of_week'
+  | 'day_name'
+  | 'session_format'
+  | 'team_lecturer_names'
+  | 'assigned_lecturer_names'
+  | 'is_combined'
+  | 'is_fixed'
+  | 'effective_start_date'
+  | 'effective_end_date'
+  | 'laboratory'
+>;
+
 export interface MaintenanceRecord {
   id: string;
   laboratory_id: string;

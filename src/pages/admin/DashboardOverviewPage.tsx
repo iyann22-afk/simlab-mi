@@ -19,7 +19,8 @@ import {
   type FacilityLabCode,
 } from '../../data/verifiedFacilities';
 import { supabase } from '../../lib/supabase';
-import type { AuditLog, ScheduleItem } from '../../types/database';
+import { fetchPublicSchedules } from '../../services/publicData';
+import type { AuditLog, PublicScheduleItem } from '../../types/database';
 import { ACTIVITY_TYPE_LABELS, formatDateId, formatDateTimeId, formatTimeRange } from '../../utils/format';
 import { EmptyState, ErrorState, LoadingState } from '../../components/common/StateViews';
 
@@ -33,7 +34,7 @@ interface DashboardMetrics {
   activeMaintenance: number;
   openHelpdesk: number;
   roomComparison: Array<{ name: string; aset: number; komputer: number; rusak: number }>;
-  upcomingSchedules: ScheduleItem[];
+  upcomingSchedules: PublicScheduleItem[];
   recentActivities: AuditLog[];
 }
 
@@ -97,7 +98,7 @@ function VerifiedFacilitiesPanel({ labCode }: { labCode?: FacilityLabCode }) {
 }
 
 export function DashboardOverviewPage() {
-  const { can } = useAuth();
+  const { profile, can } = useAuth();
   const { selectedLab, laboratories, getSelectedLabId } = useLabFilter();
   const verifiedLabCode: FacilityLabCode | undefined =
     selectedLab === 'SW1' || selectedLab === 'SW2' ? selectedLab : undefined;
@@ -121,7 +122,7 @@ export function DashboardOverviewPage() {
       const loanQuery = supabase.from('loans').select('id, laboratory_id, status');
       const bookingQuery = supabase.from('room_bookings').select('id, laboratory_id, status');
       const helpQuery = supabase.from('helpdesk_tickets').select('id, laboratory_id, status');
-      const schedQuery = supabase
+      const staffScheduleQuery = supabase
         .from('schedules')
         .select('*, laboratory:laboratories(id, code, name)')
         .neq('status', 'dibatalkan')
@@ -129,6 +130,16 @@ export function DashboardOverviewPage() {
         .order('schedule_date', { ascending: true })
         .order('start_time', { ascending: true })
         .limit(6);
+      const schedulePromise =
+        profile?.role === 'mahasiswa'
+          ? fetchPublicSchedules(6, true, targetLabId)
+          : (targetLabId
+              ? staffScheduleQuery.eq('laboratory_id', targetLabId)
+              : staffScheduleQuery
+            ).then(({ data, error }) => {
+              if (error) throw error;
+              return (data ?? []) as PublicScheduleItem[];
+            });
 
       const invQuery = isStaff
         ? supabase.from('inventory_items').select('id, laboratory_id, jumlah, kondisi')
@@ -143,19 +154,19 @@ export function DashboardOverviewPage() {
         ? supabase.from('audit_logs').select('*').order('created_at', { ascending: false }).limit(8)
         : null;
 
-      const [loanRes, bookRes, helpRes, schedRes, invRes, compRes, maintRes, auditRes] =
+      const [loanRes, bookRes, helpRes, scheduleRows, invRes, compRes, maintRes, auditRes] =
         await Promise.all([
           targetLabId ? loanQuery.eq('laboratory_id', targetLabId) : loanQuery,
           targetLabId ? bookingQuery.eq('laboratory_id', targetLabId) : bookingQuery,
           targetLabId ? helpQuery.eq('laboratory_id', targetLabId) : helpQuery,
-          targetLabId ? schedQuery.eq('laboratory_id', targetLabId) : schedQuery,
+          schedulePromise,
           invQuery ? (targetLabId ? invQuery.eq('laboratory_id', targetLabId) : invQuery) : Promise.resolve(null),
           compQuery ? (targetLabId ? compQuery.eq('laboratory_id', targetLabId) : compQuery) : Promise.resolve(null),
           maintQuery ? (targetLabId ? maintQuery.eq('laboratory_id', targetLabId) : maintQuery) : Promise.resolve(null),
           auditQuery ?? Promise.resolve(null),
         ]);
 
-      for (const res of [loanRes, bookRes, helpRes, schedRes, invRes, compRes, maintRes, auditRes]) {
+      for (const res of [loanRes, bookRes, helpRes, invRes, compRes, maintRes, auditRes]) {
         if (res && res.error) throw res.error;
       }
 
@@ -207,7 +218,7 @@ export function DashboardOverviewPage() {
         activeMaintenance,
         openHelpdesk,
         roomComparison,
-        upcomingSchedules: (schedRes.data ?? []) as ScheduleItem[],
+        upcomingSchedules: scheduleRows,
         recentActivities: (auditRes?.data ?? []) as AuditLog[],
       });
     } catch (err) {
@@ -219,7 +230,7 @@ export function DashboardOverviewPage() {
 
   useEffect(() => {
     void load();
-  }, [selectedLab, laboratories.length, isStaff, canAudit]);
+  }, [selectedLab, laboratories.length, isStaff, canAudit, profile?.role]);
 
   if (!supabase) {
     return (
