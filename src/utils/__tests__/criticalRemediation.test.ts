@@ -9,6 +9,7 @@ import app from '../../App.tsx?raw';
 import dashboardOverview from '../../pages/admin/DashboardOverviewPage.tsx?raw';
 import facilitiesPage from '../../pages/public/FasilitasPage.tsx?raw';
 import homePage from '../../pages/public/HomePage.tsx?raw';
+import jadwalPage from '../../pages/public/JadwalPage.tsx?raw';
 import layananPage from '../../pages/public/LayananPage.tsx?raw';
 import organizationPage from '../../pages/public/OrganisasiPage.tsx?raw';
 import profilePage from '../../pages/public/ProfilPage.tsx?raw';
@@ -317,6 +318,8 @@ describe('SILABSMI critical remediation SQL contracts', () => {
     expect(publicData).toContain('if (isMissingSchemaObjectError(error))');
     expect(publicData).toContain('throw workflowRes.error;');
     expect(publicData).not.toContain('legacyQuery');
+    expect(jadwalPage).toContain('formatSupabaseError(');
+    expect(jadwalPage).toContain('SUPABASE_SCHEMA_DIAGNOSTIC_HINT');
   });
 
   it('does not call the admin-only schedule conflict RPC for read-only schedule roles', () => {

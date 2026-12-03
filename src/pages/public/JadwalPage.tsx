@@ -5,8 +5,10 @@ import type { ScheduleActivityType, ScheduleItem } from '../../types/database';
 import {
   ACTIVITY_TYPE_LABELS,
   formatDateId,
+  formatSupabaseError,
   formatTimeRange,
   getStatusBadgeClass,
+  SUPABASE_SCHEMA_DIAGNOSTIC_HINT,
 } from '../../utils/format';
 import { EmptyState, ErrorState, LoadingState } from '../../components/common/StateViews';
 
@@ -25,7 +27,13 @@ export function JadwalPage() {
     try {
       setItems(await fetchPublicSchedules(120));
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal memuat jadwal kegiatan');
+      setError(
+        formatSupabaseError(
+          err,
+          'Gagal memuat jadwal kegiatan',
+          SUPABASE_SCHEMA_DIAGNOSTIC_HINT
+        )
+      );
     } finally {
       setLoading(false);
     }
