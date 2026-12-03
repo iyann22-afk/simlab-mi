@@ -1,6 +1,6 @@
 # Rekonsiliasi Migration Production SILABSMI
 
-**Status: BLOCKED — pemetaan versi remote ke source lokal belum dapat dibuktikan.** Metadata Supabase Production diperiksa secara read-only. Nama/versi migration, target schema, beberapa policy/grant, dan bucket terverifikasi; SQL body remote tidak tersedia. Tidak ada SQL write, import, atau perubahan data/schema Supabase. Environment Vercel Production diperbaiki dan frontend commit `998c904` berhasil dideploy. Perbaikan fail-closed query jadwal masih lokal sampai deployment berikutnya; schema database tetap belum berubah.
+**Status: BLOCKED — pemetaan versi remote ke source lokal belum dapat dibuktikan.** Metadata Supabase Production diperiksa secara read-only. Nama/versi migration, target schema, beberapa policy/grant, dan bucket terverifikasi; SQL body remote tidak tersedia. Tidak ada SQL write, import, atau perubahan data/schema Supabase. Environment Vercel Production diperbaiki dan frontend commit `6078b63` berhasil dideploy. Query jadwal kini fail-closed dan menampilkan error schema yang terverifikasi; schema database tetap belum berubah.
 
 ## Riwayat migration remote
 

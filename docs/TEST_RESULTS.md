@@ -4,21 +4,21 @@
 
 **Branch:** `fix/production-migration-reconciliation`
 
-**Deployment Production terakhir sebelum fix jadwal:** `998c9047dcde954422e2a185372af7d468025a1e`
+**Deployment Production terbaru:** `6078b63c5382f588b49a3c501591a95a736c9f77` — READY
 
-**Fix jadwal fail-closed:** perubahan lokal, belum dideploy
+**Fix jadwal fail-closed dan pesan error schema:** sudah dideploy dan diuji di `/jadwal`
 
 | Tahap | Cakupan/command | Hasil | Catatan |
 |---|---|---|---|
 | Unit tests | `npm test` | PASS — 5 file, 58 test | Mencakup offline public query, schedule fallback/offline error, RPC role gate, error states, fail-closed lab filter, kesesuaian poster SOP/organisasi, visi–misi Profil, jumlah fasilitas yang konsisten di Beranda/Fasilitas/Dashboard, filter lab, dan source guard untuk form create teknisi tanpa provisioning akun. |
 | TypeScript | `npm run build` menjalankan `tsc -b` | PASS | Tidak ada error TypeScript pada build akhir, termasuk perubahan form teknisi. |
-| Production build | `npm run build` (Vite) | PASS | Build lokal selesai. PDF pembaruan berada di folder privat dan tidak ada di `public/` maupun `dist/`. Fix jadwal fail-closed setelah deployment `998c904` masih menunggu deployment baru. |
+| Production build | `npm run build` (Vite) | PASS | Build lokal selesai. PDF pembaruan berada di folder privat dan tidak ada di `public/` maupun `dist/`. Vercel production build commit `6078b63` berstatus READY. |
 | Patch hygiene | `git diff --check` | PASS | Hanya warning normal konversi LF/CRLF Windows. |
 | Supabase Production metadata | `list_migrations`; SELECT pada `information_schema.columns`, `pg_proc`, `pg_class`/privilege, `pg_policies`, `storage.buckets` | PASS sebagian; gap kritis terkonfirmasi | 7 migration remote tercatat, tetapi SQL body tidak tersedia untuk pemetaan. `students`, `lecturers`, `technicians` tidak ditemukan; `schedules` ada tanpa `day_of_week`/`workflow_status` dan `schedule_date` wajib. 5 RPC directory/jadwal/ekspor tidak ditemukan. RLS/grant/policy/bucket diperiksa sebagian; kebijakan public schedule mengizinkan baris bukan `dibatalkan`. Tidak ada SQL write, import, atau perubahan. |
-| Runtime Production public pages | Browser read-only setelah deployment `998c904` | PASS terbatas; jadwal BLOCKED | Environment Production terhubung dan halaman publik menampilkan data fasilitas. QA `/jadwal` menemukan dua request `/rest/v1/schedules` berstatus 400 karena query memakai `day_of_week` dan `workflow_status`, yang tidak ada pada schema terverifikasi. Fallback lama menghasilkan 200 tanpa filter publikasi dan mengubah error menjadi empty state; kode lokal sudah diperbaiki agar fail closed, tetapi fix belum dideploy. |
+| Runtime Production public pages | Browser read-only `https://simlab-mi.vercel.app/jadwal` setelah deployment `6078b63` | PASS (error surfaced); data jadwal BLOCKED | Environment Production terhubung. Query jadwal yang memakai `day_of_week` dan `workflow_status` gagal karena kolom tersebut tidak ada pada schema. Kode kini tidak menjalankan fallback tanpa workflow filter; UI menampilkan `[42703] column schedules.workflow_status does not exist` dan tombol retry. Dua request 400 masih terjadi sebagai hasil pemeriksaan schema; tidak ada lagi query fallback tanpa filter yang mengembalikan empty state. |
 | Responsive Production | Viewport 360, 390, 768, 1366, 1440 | PASS terbatas | Tidak ada horizontal overflow pada halaman publik yang diuji. Browser mencatat document width sama dengan viewport layout pada seluruh ukuran. |
 | Browser lokal Beranda/Fasilitas | `/` dan `/fasilitas` pada Vite preview hasil build | PASS terbatas | Beranda menampilkan 44 unit terhitung (40 PC + 4 switch), 40/40 PC baik, 10 PC SW1, dan 30 PC SW2. Fasilitas menampilkan spesifikasi, jumlah switch, TV/router tanpa kuantitas rekaan; filter SW1/SW2 menghasilkan 12/32 unit terhitung dan label ikut berubah. Data dinamis Supabase tidak disertifikasi oleh pemeriksaan ini. |
-| Jadwal publik fail-closed | `fetchPublicSchedules`; regression test | PASS (source) | Jika query memerlukan fallback karena kolom `day_of_week` hilang, query berikutnya tetap memfilter `workflow_status = 'diterbitkan'`. Bila kolom workflow juga hilang, error diteruskan dan tidak ada query legacy tanpa filter; Production schema tetap BLOCKED. |
+| Jadwal publik fail-closed | `fetchPublicSchedules`; regression test; browser Production | PASS (source/Production) | Jika query memerlukan fallback karena kolom `day_of_week` hilang, query berikutnya tetap memfilter `workflow_status = 'diterbitkan'`. Bila kolom workflow juga hilang, error PostgREST diteruskan dan ditampilkan; tidak ada query legacy tanpa filter. Schema jadwal Production tetap BLOCKED. |
 | Responsive lokal Beranda/Fasilitas | Viewport 360, 390, 768, 1366, 1440 | PASS | `documentElement.scrollWidth` tidak melebihi viewport pada kedua halaman di seluruh ukuran yang diuji. |
 | Navigasi mobile Production | Tombol `Toggle navigasi` 360px | PASS terbatas | Menu dapat dibuka; link publik tampil. |
 | Responsive seluruh halaman admin | Viewport target dan menu sidebar | NOT TESTED | Tidak ada sesi terautentikasi yang dipakai. |
@@ -33,18 +33,18 @@
 
 ## Browser runtime observation
 
-Pada QA browser setelah deployment `998c904`, Supabase terhubung dan halaman publik termuat. QA jadwal mendapati schema Production belum mendukung query jadwal:
+Pada QA browser setelah deployment `6078b63`, Supabase terhubung dan halaman publik termuat. QA jadwal memastikan schema Production belum mendukung query jadwal:
 
 - request jadwal memakai kolom `day_of_week` dan `workflow_status` yang tidak tersedia di Production;
-- fallback yang berjalan saat itu mengembalikan hasil kosong melalui query tanpa filter publikasi; source lokal terbaru sekarang meneruskan error dan tidak membaca jadwal tanpa filter;
+- frontend sekarang meneruskan pesan `[42703] column schedules.workflow_status does not exist` dan tidak membaca jadwal tanpa filter;
 - halaman publik tidak meminta login aplikasi;
 - tidak ada halaman admin, akun, token, request header, atau aksi tulis yang digunakan.
 
-Konfigurasi Production Vercel sudah tersedia (nilainya tidak dibaca/dicetak). Deployment `998c904` berhasil; fix jadwal fail-closed yang dites lokal belum termasuk deployment tersebut. Production table/RPC gaps tetap ada.
+Konfigurasi Production Vercel sudah tersedia (nilainya tidak dibaca/dicetak). Deployment `6078b63` berhasil dan memuat fix fail-closed serta pesan error. Production table/RPC gaps tetap ada.
 
 ## Perubahan source yang dites
 
-- `src/services/publicData.ts`: error koneksi; jadwal publik fail-closed tanpa query fallback yang menghapus filter workflow.
+- `src/services/publicData.ts` dan `src/pages/public/JadwalPage.tsx`: error koneksi; jadwal publik fail-closed dan menampilkan detail error schema tanpa query fallback yang menghapus filter workflow.
 - `src/pages/admin/LabSchedulePage.tsx`: tidak memanggil conflict RPC admin-only untuk role baca/approval.
 - `src/pages/admin/LabSchedulePage.tsx`: menampilkan error koneksi ketika Supabase client tidak tersedia; halaman jadwal tidak lagi berakhir dalam tampilan kosong tanpa diagnosis.
 - `src/pages/admin/UsersAndSettingsPages.tsx`: tidak menampilkan empty state jika directory query gagal.
@@ -64,4 +64,4 @@ Dokumen mahasiswa, HTML jadwal, dan PDF spesifikasi dipindahkan dari `public/` k
 
 ## Batas kesimpulan
 
-Hasil PASS lokal membuktikan test suite dan build source pada commit kerja ini, bukan kecocokan schema Production, policy efektif, validitas data, performa backup, atau keberhasilan alur transaksi. Hasil browser merujuk build Production yang berjalan saat QA read-only, bukan source lokal yang belum dideploy.
+Hasil PASS lokal membuktikan test suite dan build source pada commit `6078b63`, bukan kecocokan schema Production, policy efektif, validitas data, performa backup, atau keberhasilan alur transaksi. Hasil browser merujuk deployment Production `6078b63` yang diuji secara read-only.
