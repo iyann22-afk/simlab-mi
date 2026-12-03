@@ -2,18 +2,23 @@
 
 **Tanggal audit:** 3 Desember 2026 WIB
 
-**Branch/commit awal:** `fix/production-migration-reconciliation` / `9150b649cd9e716eed9558c9ee28adf58cea7197`
+**Branch:** `fix/production-migration-reconciliation`
+
+**Deployment Production terakhir sebelum fix jadwal:** `998c9047dcde954422e2a185372af7d468025a1e`
+
+**Fix jadwal fail-closed:** perubahan lokal, belum dideploy
 
 | Tahap | Cakupan/command | Hasil | Catatan |
 |---|---|---|---|
 | Unit tests | `npm test` | PASS — 5 file, 58 test | Mencakup offline public query, schedule fallback/offline error, RPC role gate, error states, fail-closed lab filter, kesesuaian poster SOP/organisasi, visi–misi Profil, jumlah fasilitas yang konsisten di Beranda/Fasilitas/Dashboard, filter lab, dan source guard untuk form create teknisi tanpa provisioning akun. |
 | TypeScript | `npm run build` menjalankan `tsc -b` | PASS | Tidak ada error TypeScript pada build akhir, termasuk perubahan form teknisi. |
-| Production build | `npm run build` (Vite) | PASS | Build lokal selesai. PDF pembaruan berada di folder privat dan tidak ada di `public/` maupun `dist/`; tidak ada deployment. |
+| Production build | `npm run build` (Vite) | PASS | Build lokal selesai. PDF pembaruan berada di folder privat dan tidak ada di `public/` maupun `dist/`. Fix jadwal fail-closed setelah deployment `998c904` masih menunggu deployment baru. |
 | Patch hygiene | `git diff --check` | PASS | Hanya warning normal konversi LF/CRLF Windows. |
 | Supabase Production metadata | `list_migrations`; SELECT pada `information_schema.columns`, `pg_proc`, `pg_class`/privilege, `pg_policies`, `storage.buckets` | PASS sebagian; gap kritis terkonfirmasi | 7 migration remote tercatat, tetapi SQL body tidak tersedia untuk pemetaan. `students`, `lecturers`, `technicians` tidak ditemukan; `schedules` ada tanpa `day_of_week`/`workflow_status` dan `schedule_date` wajib. 5 RPC directory/jadwal/ekspor tidak ditemukan. RLS/grant/policy/bucket diperiksa sebagian; kebijakan public schedule mengizinkan baris bukan `dibatalkan`. Tidak ada SQL write, import, atau perubahan. |
-| Runtime Production public pages | Browser read-only `/` setelah deployment `9150b649` | PASS terbatas | Environment Production sekarang terhubung ke Supabase; banner offline hilang dan statistik aktual tampil (0 untuk kategori yang pada baseline read-only memang kosong). Satu HTTP 400 pada console belum dilacak ke resource spesifik. Deployment ini memakai commit yang ada di GitHub; perubahan source lokal belum dipublikasikan. |
+| Runtime Production public pages | Browser read-only setelah deployment `998c904` | PASS terbatas; jadwal BLOCKED | Environment Production terhubung dan halaman publik menampilkan data fasilitas. QA `/jadwal` menemukan dua request `/rest/v1/schedules` berstatus 400 karena query memakai `day_of_week` dan `workflow_status`, yang tidak ada pada schema terverifikasi. Fallback lama menghasilkan 200 tanpa filter publikasi dan mengubah error menjadi empty state; kode lokal sudah diperbaiki agar fail closed, tetapi fix belum dideploy. |
 | Responsive Production | Viewport 360, 390, 768, 1366, 1440 | PASS terbatas | Tidak ada horizontal overflow pada halaman publik yang diuji. Browser mencatat document width sama dengan viewport layout pada seluruh ukuran. |
-| Browser lokal Beranda/Fasilitas | `/` dan `/fasilitas` pada Vite preview hasil build | PASS terbatas | Beranda menampilkan 44 unit terhitung (40 PC + 4 switch), 40/40 PC baik, 10 PC SW1, dan 30 PC SW2. Fasilitas menampilkan spesifikasi, jumlah switch, TV/router tanpa kuantitas rekaan; filter SW1/SW2 menghasilkan 12/32 unit terhitung dan label ikut berubah. Browser mencatat dua resource error HTTP 400 yang penyebabnya belum teridentifikasi; data dinamis Supabase tidak disertifikasi oleh pemeriksaan ini. |
+| Browser lokal Beranda/Fasilitas | `/` dan `/fasilitas` pada Vite preview hasil build | PASS terbatas | Beranda menampilkan 44 unit terhitung (40 PC + 4 switch), 40/40 PC baik, 10 PC SW1, dan 30 PC SW2. Fasilitas menampilkan spesifikasi, jumlah switch, TV/router tanpa kuantitas rekaan; filter SW1/SW2 menghasilkan 12/32 unit terhitung dan label ikut berubah. Data dinamis Supabase tidak disertifikasi oleh pemeriksaan ini. |
+| Jadwal publik fail-closed | `fetchPublicSchedules`; regression test | PASS (source) | Jika query memerlukan fallback karena kolom `day_of_week` hilang, query berikutnya tetap memfilter `workflow_status = 'diterbitkan'`. Bila kolom workflow juga hilang, error diteruskan dan tidak ada query legacy tanpa filter; Production schema tetap BLOCKED. |
 | Responsive lokal Beranda/Fasilitas | Viewport 360, 390, 768, 1366, 1440 | PASS | `documentElement.scrollWidth` tidak melebihi viewport pada kedua halaman di seluruh ukuran yang diuji. |
 | Navigasi mobile Production | Tombol `Toggle navigasi` 360px | PASS terbatas | Menu dapat dibuka; link publik tampil. |
 | Responsive seluruh halaman admin | Viewport target dan menu sidebar | NOT TESTED | Tidak ada sesi terautentikasi yang dipakai. |
@@ -28,18 +33,18 @@
 
 ## Browser runtime observation
 
-Pada sesi browser Production, aplikasi memberi indikator offline eksplisit. Karena Supabase tidak dilaporkan terkonfigurasi di frontend runtime tersebut:
+Pada QA browser setelah deployment `998c904`, Supabase terhubung dan halaman publik termuat. QA jadwal mendapati schema Production belum mendukung query jadwal:
 
-- data publik yang memerlukan Supabase tidak bisa dianggap aktual;
-- empty state yang muncul di build Production tidak cukup untuk menyatakan query sukses dengan nol baris;
+- request jadwal memakai kolom `day_of_week` dan `workflow_status` yang tidak tersedia di Production;
+- fallback yang berjalan saat itu mengembalikan hasil kosong melalui query tanpa filter publikasi; source lokal terbaru sekarang meneruskan error dan tidak membaca jadwal tanpa filter;
 - halaman publik tidak meminta login aplikasi;
 - tidak ada halaman admin, akun, token, request header, atau aksi tulis yang digunakan.
 
-Konfigurasi Production Vercel kini menggunakan nilai Supabase yang sama dengan Preview (nilai tidak dibaca/dicetak). Deployment berhasil; source lokal yang belum dipublikasikan belum termasuk deployment ini. Production table/RPC gaps tetap ada.
+Konfigurasi Production Vercel sudah tersedia (nilainya tidak dibaca/dicetak). Deployment `998c904` berhasil; fix jadwal fail-closed yang dites lokal belum termasuk deployment tersebut. Production table/RPC gaps tetap ada.
 
 ## Perubahan source yang dites
 
-- `src/services/publicData.ts`: error koneksi, fallback workflow publik yang aman.
+- `src/services/publicData.ts`: error koneksi; jadwal publik fail-closed tanpa query fallback yang menghapus filter workflow.
 - `src/pages/admin/LabSchedulePage.tsx`: tidak memanggil conflict RPC admin-only untuk role baca/approval.
 - `src/pages/admin/LabSchedulePage.tsx`: menampilkan error koneksi ketika Supabase client tidak tersedia; halaman jadwal tidak lagi berakhir dalam tampilan kosong tanpa diagnosis.
 - `src/pages/admin/UsersAndSettingsPages.tsx`: tidak menampilkan empty state jika directory query gagal.

@@ -312,10 +312,11 @@ describe('SILABSMI critical remediation SQL contracts', () => {
     );
   });
 
-  it('preserves the published-workflow filter when public schedules use the compatibility query', () => {
+  it('never falls back to reading schedules without the published-workflow filter', () => {
     expect(publicData).toContain(".eq('workflow_status', 'diterbitkan')");
-    expect(publicData).toContain("workflowRes.error.message.toLowerCase().includes('workflow_status')");
-    expect(publicData).toContain('if (legacyRes.error) throw legacyRes.error;');
+    expect(publicData).toContain('if (isMissingSchemaObjectError(error))');
+    expect(publicData).toContain('throw workflowRes.error;');
+    expect(publicData).not.toContain('legacyQuery');
   });
 
   it('does not call the admin-only schedule conflict RPC for read-only schedule roles', () => {

@@ -87,26 +87,7 @@ export async function fetchPublicSchedules(limit = 30, upcomingOnly = false): Pr
     if (!workflowRes.error) {
       return (workflowRes.data ?? []) as ScheduleItem[];
     }
-    if (
-      !isMissingSchemaObjectError(workflowRes.error) ||
-      !workflowRes.error.message.toLowerCase().includes('workflow_status')
-    ) {
-      throw workflowRes.error;
-    }
-
-    let legacyQuery = client
-      .from('schedules')
-      .select('*, laboratory:laboratories(id, code, name)')
-      .neq('status', 'dibatalkan');
-    if (upcomingOnly) {
-      legacyQuery = legacyQuery.gte('schedule_date', today);
-    }
-    const legacyRes = await legacyQuery
-      .order('schedule_date', { ascending: true })
-      .order('start_time', { ascending: true })
-      .limit(limit);
-    if (legacyRes.error) throw legacyRes.error;
-    return (legacyRes.data ?? []) as ScheduleItem[];
+    throw workflowRes.error;
   }
 
   throw error;
