@@ -25,6 +25,7 @@ import { fetchPublicSchedules } from '../../services/publicData';
 import type { AuditLog, PublicScheduleItem } from '../../types/database';
 import { ACTIVITY_TYPE_LABELS, formatDateId, formatDateTimeId, formatSupabaseError, formatTimeRange } from '../../utils/format';
 import { EmptyState, ErrorState, LoadingState } from '../../components/common/StateViews';
+import { InteractiveLabCalendar } from '../../components/schedules/InteractiveLabCalendar';
 
 interface DashboardMetrics {
   totalInventoryUnits: number;
@@ -141,13 +142,13 @@ export function DashboardOverviewPage() {
         .from('schedules')
         .select('*, laboratory:laboratories(id, code, name)')
         .neq('status', 'dibatalkan')
-        .gte('schedule_date', new Date().toISOString().slice(0, 10))
-        .order('schedule_date', { ascending: true })
+        .order('day_of_week', { ascending: true, nullsFirst: false })
+        .order('schedule_date', { ascending: true, nullsFirst: false })
         .order('start_time', { ascending: true })
-        .limit(6);
+        .limit(150);
       const schedulePromise =
         profile?.role === 'mahasiswa'
-          ? fetchPublicSchedules(6, true, targetLabId)
+          ? fetchPublicSchedules(150, false, targetLabId)
           : (targetLabId
               ? staffScheduleQuery.eq('laboratory_id', targetLabId)
               : staffScheduleQuery
@@ -330,6 +331,23 @@ export function DashboardOverviewPage() {
       </div>
 
       <VerifiedFacilitiesPanel labCode={verifiedLabCode} />
+
+      {/* Kalender Interaktif & Ketersediaan Slot SW1/SW2 */}
+      <section className="space-y-3">
+        <div>
+          <h2 className="font-display text-lg font-bold text-white">
+            Kalender Jadwal &amp; Ketersediaan Slot Ruangan
+          </h2>
+          <p className="text-xs text-slate-400">
+            Klik angka tanggal untuk melihat berapa slot kosong SW1/SW2, jadwal praktikum, seminar/sidang TA, dan daftar mata kuliah.
+          </p>
+        </div>
+        <InteractiveLabCalendar
+          schedules={metrics.upcomingSchedules}
+          defaultLab={selectedLab}
+          compact
+        />
+      </section>
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {cards.map((card) => (

@@ -11,6 +11,7 @@ import {
   SUPABASE_SCHEMA_DIAGNOSTIC_HINT,
 } from '../../utils/format';
 import { EmptyState, ErrorState, LoadingState } from '../../components/common/StateViews';
+import { InteractiveLabCalendar } from '../../components/schedules/InteractiveLabCalendar';
 
 export function JadwalPage() {
   const [items, setItems] = useState<PublicScheduleItem[]>([]);
@@ -19,7 +20,7 @@ export function JadwalPage() {
   const [roomFilter, setRoomFilter] = useState<'ALL' | 'SW1' | 'SW2'>('ALL');
   const [typeFilter, setTypeFilter] = useState<'ALL' | ScheduleActivityType>('ALL');
   const [dateFilter, setDateFilter] = useState('');
-  const [viewMode, setViewMode] = useState<'list' | 'weekly' | 'monthly'>('list');
+  const [viewMode, setViewMode] = useState<'calendar' | 'list' | 'weekly' | 'monthly'>('calendar');
 
   const load = async () => {
     setLoading(true);
@@ -78,18 +79,18 @@ export function JadwalPage() {
           </p>
         </div>
 
-        <div className="inline-flex rounded-xl border border-slate-800 bg-slate-900 p-1 text-xs">
+        <div className="inline-flex rounded-xl border border-white/[0.08] bg-white/[0.03] p-1 text-xs">
           {[
+            { id: 'calendar', label: 'Kalender & Slot', icon: Calendar },
             { id: 'list', label: 'Daftar', icon: List },
             { id: 'weekly', label: 'Mingguan', icon: Clock },
-            { id: 'monthly', label: 'Bulanan', icon: Calendar },
           ].map((tab) => (
             <button
               key={tab.id}
               type="button"
               onClick={() => setViewMode(tab.id as typeof viewMode)}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-medium ${
-                viewMode === tab.id ? 'bg-cyan-400 text-slate-950' : 'text-slate-300 hover:text-white'
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-medium transition-colors ${
+                viewMode === tab.id ? 'bg-blue-600 text-white' : 'text-slate-300 hover:text-white'
               }`}
             >
               <tab.icon className="h-3.5 w-3.5" />
@@ -99,7 +100,17 @@ export function JadwalPage() {
         </div>
       </div>
 
-      <div className="surface-panel grid gap-3 rounded-2xl p-4 sm:grid-cols-4">
+      {viewMode === 'calendar' ? (
+        loading ? (
+          <LoadingState message="Memuat kalender & jadwal laboratorium..." />
+        ) : error ? (
+          <ErrorState message={error} onRetry={load} />
+        ) : (
+          <InteractiveLabCalendar schedules={items} />
+        )
+      ) : null}
+
+      <div className={`surface-panel grid gap-3 rounded-2xl p-4 sm:grid-cols-4 ${viewMode === 'calendar' ? 'hidden' : ''}`}>
         <div className="flex items-center gap-2 text-xs text-slate-300 sm:col-span-1">
           <Filter className="h-4 w-4 text-cyan-400" />
           <select
@@ -146,7 +157,7 @@ export function JadwalPage() {
         </button>
       </div>
 
-      {loading ? (
+      {viewMode === 'calendar' ? null : loading ? (
         <LoadingState />
       ) : error ? (
         <ErrorState message={error} onRetry={load} />

@@ -330,7 +330,7 @@ describe('SILABSMI critical remediation SQL contracts', () => {
     expect(publicData).not.toMatch(/student_name|examiners|verification_note|source_slot_key/);
     expect(jadwalPage).not.toContain('item.student_name');
     expect(homePage).not.toContain('item.student_name');
-    expect(dashboardOverview).toContain('fetchPublicSchedules(6, true, targetLabId)');
+    expect(dashboardOverview).toContain('fetchPublicSchedules(150, false, targetLabId)');
   });
 
   it('keeps schedule schema errors visible when public RPCs are unavailable', () => {
@@ -339,8 +339,8 @@ describe('SILABSMI critical remediation SQL contracts', () => {
   });
 
   it('does not call the admin-only schedule conflict RPC for read-only schedule roles', () => {
-    expect(labSchedulePage).toContain(
-      "canAuthor\n          ? supabase.rpc('check_lab_schedule_conflicts', { p_laboratory_id: labId })"
+    expect(labSchedulePage).toMatch(
+      /canAuthor\s*\?\s*supabase\.rpc\('check_lab_schedule_conflicts', \{ p_laboratory_id: labId \}\)/
     );
     expect(labSchedulePage).toContain('Promise.resolve({ data: [], error: null })');
   });
