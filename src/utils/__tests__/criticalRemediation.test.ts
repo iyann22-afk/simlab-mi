@@ -110,7 +110,7 @@ describe('SILABSMI critical remediation SQL contracts', () => {
   });
 
   it('renders the organization poster by itself on the public organization page', () => {
-    expect(organizationPage).toContain('src="/Poster%20Struktur%20Organisasi.png"');
+    expect(organizationPage).toContain('src="/poster-struktur-organisasi.webp"');
     expect(organizationPage).toContain('alt="Poster Struktur Organisasi Laboratorium Software"');
     expect(organizationPage).not.toContain('fetchPublicOrganization');
   });
