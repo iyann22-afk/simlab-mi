@@ -4,7 +4,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { useLabFilter } from '../../contexts/LabFilterContext';
 import { supabase } from '../../lib/supabase';
 import type { InventoryItem, Loan, LoanStatus } from '../../types/database';
-import { formatDateId, getStatusBadgeClass, LOAN_STATUS_LABELS } from '../../utils/format';
+import { formatDateId, formatSupabaseError, getStatusBadgeClass, LOAN_STATUS_LABELS } from '../../utils/format';
 import {
   canTransitionLoanStatus,
   isLoanOverdue,
@@ -83,7 +83,7 @@ export function LoansPage({ mode = 'peminjaman' }: { mode?: 'peminjaman' | 'peng
       setLoans((loanRes.data ?? []) as Loan[]);
       setBorrowableItems((itemRes.data ?? []) as InventoryItem[]);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal memuat data peminjaman');
+      setError(formatSupabaseError(err, 'Gagal memuat data peminjaman'));
     } finally {
       setLoading(false);
     }
@@ -200,7 +200,13 @@ export function LoansPage({ mode = 'peminjaman' }: { mode?: 'peminjaman' | 'peng
       setModalOpen(false);
       await load();
     } catch (err) {
-      setFormErrors([err instanceof Error ? err.message : 'Gagal mengajukan peminjaman']);
+      setFormErrors([
+        formatSupabaseError(
+          err,
+          'Gagal mengajukan peminjaman',
+          'Pastikan migrasi 202612020006 (bucket loan-forms & RPC create_loan_request) sudah diterapkan di Supabase.'
+        ),
+      ]);
     } finally {
       setSaving(false);
     }

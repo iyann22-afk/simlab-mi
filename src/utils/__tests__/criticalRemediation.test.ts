@@ -129,6 +129,9 @@ describe('SILABSMI critical remediation SQL contracts', () => {
       expect(homePage).toContain(roleAndName);
     }
     expect(homePage).toContain('facilityTotals.computerCount');
+    expect(homePage).toContain('Kondisi PC');
+    expect(homePage).toContain('facilityTotals.goodComputerCount');
+    expect(homePage).not.toContain("'Belum diisi'");
     expect(homePage).not.toContain('fetchPublicOrganization');
     expect(homePage).not.toContain('member.photo_url');
   });

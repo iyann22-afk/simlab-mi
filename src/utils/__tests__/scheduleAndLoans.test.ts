@@ -18,6 +18,7 @@ import {
 describe('SILABMI Lab Scope Filter (Only SW1 & SW2)', () => {
   it('accepts Lab SW 1 / SW1 and Lab SW 2 / SW2 variants', () => {
     expect(resolveAllowedLabCode('SW1')).toBe('SW1');
+    expect(resolveAllowedLabCode('SW 1')).toBe('SW1');
     expect(resolveAllowedLabCode('Lab SW 1')).toBe('SW1');
     expect(resolveAllowedLabCode('Lab SW1')).toBe('SW1');
     expect(resolveAllowedLabCode('Software 1')).toBe('SW1');
@@ -25,6 +26,7 @@ describe('SILABMI Lab Scope Filter (Only SW1 & SW2)', () => {
     expect(resolveAllowedLabCode('Laboratorium Software 1')).toBe('SW1');
 
     expect(resolveAllowedLabCode('SW2')).toBe('SW2');
+    expect(resolveAllowedLabCode('SW 2')).toBe('SW2');
     expect(resolveAllowedLabCode('Lab SW 2')).toBe('SW2');
     expect(resolveAllowedLabCode('Lab SW2')).toBe('SW2');
     expect(resolveAllowedLabCode('Software 2')).toBe('SW2');
@@ -138,10 +140,39 @@ describe('SILABMI Schedule Spreadsheet Parser & Deduplication', () => {
     expect(unverified.needs_verification).toBe(true);
     expect(unverified.assigned_lecturer_codes).toEqual(['RM']);
   });
+
+  it('parses the supplied timetable layout without inventing lecturer or cohort data', () => {
+    const sheet = XLSX.utils.aoa_to_sheet([
+      ['Jadwal Pemakaian Lab SW 1 dan Lab SW 2 — Ganjil TA 2026/2027'],
+      ['Program Studi Manajemen Informatika'],
+      [],
+      ['Hari', 'Lab', 'Jam', 'Kelas', 'Matakuliah'],
+      ['Senin', 'SW 1', '07.30–11.30', '3C', 'Contoh Mata Kuliah'],
+      ['Selasa', 'SW 2', '13.00–16.00', '2A', 'Contoh Mata Kuliah Lain'],
+    ]);
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, sheet, 'Jadwal');
+    const buffer = XLSX.write(workbook, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer;
+    const summary = parseScheduleSpreadsheet(buffer, 'jadwal-uji.xlsx');
+
+    expect(summary.accepted).toHaveLength(2);
+    expect(new Set(summary.accepted.map((row) => row.lab_code))).toEqual(new Set(['SW1', 'SW2']));
+    expect(new Set(summary.accepted.map((row) => row.source_slot_key)).size).toBe(2);
+    expect(summary.excluded).toHaveLength(0);
+    expect(summary.accepted.every((row) => row.academic_year === '2026/2027')).toBe(true);
+    expect(summary.accepted.every((row) => row.academic_semester === 'Ganjil')).toBe(true);
+    expect(summary.accepted.every((row) => row.semester_number === null)).toBe(true);
+    expect(summary.accepted.every((row) => row.cohort_year === null)).toBe(true);
+    expect(summary.accepted.every((row) => row.session_format === null)).toBe(true);
+    expect(summary.accepted.every((row) => row.assigned_lecturer_codes.length === 0)).toBe(true);
+    expect(summary.accepted.every((row) => row.needs_verification)).toBe(true);
+    expect(summary.accepted[0].start_time).toBe('07:30');
+    expect(summary.accepted[0].end_time).toBe('11:30');
+  });
 });
 
 describe('SQL Migration 202612020006 SILABSMI Integrity & RLS', () => {
-  it('seeds lecturers accurately including source spelling and verification flags without anon grants', () => {
+  it('seeds lecturers accurately without public access to technician records', () => {
     expect(migration0006Sql).toContain('Sistem Infomasi, Machine Learning, Decision Support System');
     expect(migration0006Sql).toContain('197311242005011001');
     expect(migration0006Sql).toContain("'Muhammad Abyan Hamid Enanie'");
@@ -157,7 +188,9 @@ describe('SQL Migration 202612020006 SILABSMI Integrity & RLS', () => {
     for (const disallowedRole of ['kepala_lab', 'kaprodi', 'kajur', 'dosen']) {
       expect(technicianReadPolicy).not.toContain(`'${disallowedRole}'`);
     }
-    expect(migration0006Sql).not.toMatch(/grant\s+\w+\s+on\s+.*\s+to\s+anon/i);
+    expect(migration0006Sql).not.toMatch(
+      /grant\s+(?:select|all)\s+on\s+(?:table\s+)?public\.technicians\s+to\s+(?:public|anon)/i
+    );
   });
 
   it('hardens workflow RPCs and loan-forms while leaving schedule rows to verified imports', () => {

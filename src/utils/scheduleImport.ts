@@ -4,7 +4,7 @@ export interface ParsedLabScheduleRow {
   lab_code: 'SW1' | 'SW2';
   academic_year: string;
   academic_semester: string;
-  semester_number: number;
+  semester_number: number | null;
   cohort_year: number | null;
   course_name: string;
   participant_classes: string[];
@@ -12,7 +12,7 @@ export interface ParsedLabScheduleRow {
   day_name: string;
   start_time: string;
   end_time: string;
-  session_format: 'T' | 'P' | 'T+P';
+  session_format: 'T' | 'P' | 'T+P' | null;
   team_lecturer_codes: string[];
   assigned_lecturer_codes: string[];
   team_lecturer_names: string;
@@ -91,6 +91,7 @@ export function resolveAllowedLabCode(rawLocation: string): 'SW1' | 'SW2' | null
   const norm = rawLocation.trim().toUpperCase().replace(/\s+/g, ' ');
   if (
     norm === 'SW1' ||
+    norm === 'SW 1' ||
     norm === 'LAB SW 1' ||
     norm === 'LAB SW1' ||
     norm === 'SOFTWARE 1' ||
@@ -101,6 +102,7 @@ export function resolveAllowedLabCode(rawLocation: string): 'SW1' | 'SW2' | null
   }
   if (
     norm === 'SW2' ||
+    norm === 'SW 2' ||
     norm === 'LAB SW 2' ||
     norm === 'LAB SW2' ||
     norm === 'SOFTWARE 2' ||
@@ -135,6 +137,22 @@ function parseTimeRange(rawRange: string): { start: string; end: string } | null
     start: normalizeTimeStr(m[1]),
     end: normalizeTimeStr(m[2]),
   };
+}
+
+function buildSourceSlotKey(row: ParsedLabScheduleRow): string {
+  return [
+    row.academic_year,
+    row.academic_semester,
+    row.lab_code,
+    row.semester_number ?? '',
+    row.day_name,
+    row.start_time,
+    row.end_time,
+    row.course_name,
+    [...row.participant_classes].sort().join('+'),
+  ]
+    .map((part) => encodeURIComponent(String(part).trim().toLowerCase()))
+    .join('|');
 }
 
 function normalizeDay(rawDay: string): { dow: number; name: string } | null {
@@ -176,7 +194,7 @@ function deduplicateAcceptedRows(rows: ParsedLabScheduleRow[]): {
       existing.participant_classes = mergedClasses;
       existing.is_combined = existing.is_combined || row.is_combined || mergedClasses.length > 1;
       existing.is_fixed = existing.is_fixed || row.is_fixed;
-      existing.source_slot_key = `${existing.academic_year.replace('/', '-')}-${existing.academic_semester.toUpperCase()}-${existing.lab_code}-S${existing.semester_number}-${existing.day_name.toUpperCase()}-${existing.start_time}-${existing.end_time}-${mergedClasses.join('+')}`;
+      existing.source_slot_key = buildSourceSlotKey(existing);
     }
   }
 
@@ -428,28 +446,71 @@ export function parseScheduleSpreadsheet(
     };
   }
 
-  const rawObjects = XLSX.utils.sheet_to_json<Record<string, unknown>>(wb.Sheets[firstSheet], {
+  const rows = XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets[firstSheet], {
+    header: 1,
     defval: '',
     raw: false,
   });
+  const normalizeHeader = (value: unknown) =>
+    String(value ?? '')
+      .trim()
+      .toLowerCase()
+      .replace(/[\s.-]+/g, '_')
+      .replace(/[^a-z0-9_]/g, '')
+      .replace(/_+/g, '_')
+      .replace(/^_|_$/g, '');
+  const headerIndex = rows.findIndex((row) => {
+    const headers = row.map(normalizeHeader);
+    return (
+      headers.includes('hari') &&
+      headers.some((header) => ['ruangan', 'lokasi', 'lab'].includes(header)) &&
+      headers.some((header) => ['mata_kuliah', 'matakuliah', 'course_name', 'judul'].includes(header)) &&
+      headers.some((header) => ['jam', 'waktu', 'jam_mulai', 'start_time'].includes(header))
+    );
+  });
+  if (headerIndex < 0) {
+    return {
+      accepted: [],
+      excluded: [],
+      excludedByLocation: {},
+      deduplicatedCount: 0,
+      crossCheckDiffs: ['Header jadwal tidak dikenali. Pastikan ada kolom Hari, Lab, Jam, dan Matakuliah.'],
+    };
+  }
 
+  const headers = rows[headerIndex].map(normalizeHeader);
+  const title = rows
+    .slice(0, headerIndex)
+    .flat()
+    .map((value) => String(value ?? '').trim())
+    .filter(Boolean)
+    .join(' ');
+  const yearMatch = /(?:\bTA\b|\btahun\s+akademik\b)\s*(\d{4})\s*[\/–-]\s*(\d{4})/i.exec(title);
+  const semesterMatch = /\b(ganjil|genap)\b/i.exec(title);
+  const titleAcademicYear = yearMatch ? `${yearMatch[1]}/${yearMatch[2]}` : '';
+  const titleAcademicSemester = semesterMatch
+    ? `${semesterMatch[1][0].toUpperCase()}${semesterMatch[1].slice(1).toLowerCase()}`
+    : '';
   const acceptedRaw: ParsedLabScheduleRow[] = [];
   const excluded: ExcludedExternalRow[] = [];
   const excludedByLocation: Record<string, number> = {};
 
-  for (const raw of rawObjects) {
+  for (const row of rows.slice(headerIndex + 1)) {
     const norm: Record<string, string> = {};
-    for (const [k, v] of Object.entries(raw)) {
-      norm[k.trim().toLowerCase().replace(/\s+/g, '_')] = String(v ?? '').trim();
+    for (const [index, header] of headers.entries()) {
+      if (header) norm[header] = String(row[index] ?? '').trim();
     }
+    if (Object.values(norm).every((value) => !value)) continue;
 
-    const locationRaw = norm.ruangan || norm.lokasi || norm.lab || '';
-    const dayRaw = norm.hari || norm.day_name || '';
+    const get = (...keys: string[]) => keys.map((key) => norm[key] ?? '').find(Boolean) ?? '';
+    const locationRaw = get('ruangan', 'lokasi', 'lab');
+    const dayRaw = get('hari', 'day_name');
     const dayInfo = normalizeDay(dayRaw);
-    const courseName = norm.mata_kuliah || norm.course_name || norm.judul || '';
-    const startRaw = normalizeTimeStr(norm.jam_mulai || norm.start_time || '');
-    const endRaw = normalizeTimeStr(norm.jam_selesai || norm.end_time || '');
-    const classesRaw = norm.kelas || norm.participant_classes || norm.class_name || '';
+    const courseName = get('mata_kuliah', 'matakuliah', 'course_name', 'judul');
+    const parsedRange = parseTimeRange(get('jam', 'waktu', 'time'));
+    const startRaw = parsedRange?.start ?? normalizeTimeStr(get('jam_mulai', 'start_time'));
+    const endRaw = parsedRange?.end ?? normalizeTimeStr(get('jam_selesai', 'end_time'));
+    const classesRaw = get('kelas', 'participant_classes', 'class_name');
     const participantClasses = classesRaw
       .split(/[,/]/)
       .map((c) => c.trim())
@@ -475,27 +536,33 @@ export function parseScheduleSpreadsheet(
       continue;
     }
 
-    const semNum = Number(norm.semester || norm.semester_number || '1') || 1;
-    const cohortNum = Number(norm.angkatan || norm.cohort_year || '0') || SEM_TO_COHORT[semNum] || null;
-    const rawFormat = (norm.jenis || norm.session_format || 'P').toUpperCase();
-    const sessionFormat = (rawFormat === 'T' || rawFormat === 'T+P' ? rawFormat : 'P') as
-      | 'T'
-      | 'P'
-      | 'T+P';
+    const rawSemester = get('semester', 'semester_number');
+    const parsedSemester = Number(rawSemester);
+    const semNum = rawSemester && Number.isInteger(parsedSemester) && parsedSemester > 0
+      ? parsedSemester
+      : null;
+    const rawCohort = get('angkatan', 'cohort_year');
+    const parsedCohort = Number(rawCohort);
+    const cohortNum = rawCohort && Number.isInteger(parsedCohort) ? parsedCohort : semNum
+      ? SEM_TO_COHORT[semNum] ?? null
+      : null;
+    const rawFormat = get('jenis', 'session_format').toUpperCase();
+    const sessionFormat =
+      rawFormat === 'T' || rawFormat === 'P' || rawFormat === 'T+P' ? rawFormat : null;
 
-    const teamCodes = (norm.tim_dosen || norm.team_lecturer_codes || '')
+    const teamCodes = get('tim_dosen', 'team_lecturer_codes')
       .split(/[,/]/)
       .map((x) => x.trim().toUpperCase())
       .filter(Boolean);
-    const assignedCodes = (norm.dosen_hadir || norm.assigned_lecturer_codes || '')
+    const assignedCodes = get('dosen_hadir', 'assigned_lecturer_codes')
       .split(/[,/]/)
       .map((x) => x.trim().toUpperCase())
       .filter(Boolean);
     const effectiveAssigned = assignedCodes.length > 0 ? assignedCodes : teamCodes;
-    const acYear = norm.tahun_akademik || norm.academic_year || '2026/2027';
-    const acSem = norm.semester_akademik || norm.academic_semester || 'Ganjil';
-
-    acceptedRaw.push({
+    const acYear = get('tahun_akademik', 'academic_year') || titleAcademicYear || '2026/2027';
+    const acSem = get('semester_akademik', 'academic_semester') || titleAcademicSemester || 'Ganjil';
+    const assignedNames = resolveLecturerNames(effectiveAssigned);
+    const parsedRow: ParsedLabScheduleRow = {
       lab_code: allowedLab,
       academic_year: acYear,
       academic_semester: acSem,
@@ -511,20 +578,25 @@ export function parseScheduleSpreadsheet(
       team_lecturer_codes: teamCodes,
       assigned_lecturer_codes: effectiveAssigned,
       team_lecturer_names: resolveLecturerNames(teamCodes),
-      assigned_lecturer_names: resolveLecturerNames(effectiveAssigned),
+      assigned_lecturer_names: assignedNames,
       is_combined:
-        norm.gabungan?.toLowerCase() === 'ya' ||
-        norm.is_combined?.toLowerCase() === 'true' ||
+        get('gabungan', 'is_combined').toLowerCase() === 'ya' ||
+        get('gabungan', 'is_combined').toLowerCase() === 'true' ||
         participantClasses.length > 1,
-      is_fixed: norm.tetap?.toLowerCase() === 'ya' || norm.is_fixed?.toLowerCase() === 'true',
-      needs_verification: assignedCodes.length === 0 && teamCodes.length > 0,
-      verification_note:
-        assignedCodes.length === 0 && teamCodes.length > 0
+      is_fixed:
+        get('tetap', 'is_fixed').toLowerCase() === 'ya' ||
+        get('tetap', 'is_fixed').toLowerCase() === 'true',
+      needs_verification: assignedCodes.length === 0,
+      verification_note: assignedCodes.length === 0
+        ? teamCodes.length > 0
           ? 'Dosen hadir mengikuti tim dosen karena kolom dosen_hadir kosong.'
-          : null,
+          : 'Sumber jadwal tidak mencantumkan dosen; verifikasi penugasan sebelum publikasi.'
+        : null,
       source_reference: fileName,
-      source_slot_key: `${acYear.replace('/', '-')}-${acSem.toUpperCase()}-${allowedLab}-S${semNum}-${dayInfo.name.toUpperCase()}-${startRaw}-${endRaw}-${participantClasses.join('+')}`,
-    });
+      source_slot_key: '',
+    };
+    parsedRow.source_slot_key = buildSourceSlotKey(parsedRow);
+    acceptedRaw.push(parsedRow);
   }
 
   const { deduped, mergedCount } = deduplicateAcceptedRows(acceptedRaw);

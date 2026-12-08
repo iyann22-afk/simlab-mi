@@ -10,6 +10,7 @@ const NAV_LINKS = [
   { to: '/profil', label: 'Profil' },
   { to: '/fasilitas', label: 'Fasilitas' },
   { to: '/organisasi', label: 'Organisasi' },
+  { to: '/dosen', label: 'Dosen' },
   { to: '/jadwal', label: 'Jadwal' },
   { to: '/pengumuman', label: 'Pengumuman' },
   { to: '/layanan', label: 'Layanan' },
@@ -31,15 +32,15 @@ export function PublicNavbar() {
 
   return (
     <header
-      className={`sticky top-0 z-40 transition-all duration-300 ${
+      className={`sticky top-0 z-40 transition-colors duration-200 ${
         scrolled
-          ? 'border-b border-slate-800/80 bg-[#050a14]/90 backdrop-blur-xl shadow-lg shadow-black/25'
-          : 'border-b border-transparent bg-[#050a14]/45 backdrop-blur-md'
+          ? 'glass-topbar shadow-lg shadow-black/30'
+          : 'border-b border-white/[0.05] bg-[#080c12]/60 backdrop-blur-md'
       }`}
     >
       <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3.5 sm:px-6 lg:px-8">
         <Link to="/" className="group flex items-center gap-3">
-          <AppLogo size="md" className="transition group-hover:border-cyan-400/50" />
+          <AppLogo size="md" className="transition-colors group-hover:border-white/25" />
           <div>
             <span className="font-display text-base font-bold tracking-tight text-white">SILABSMI</span>
             <p className="text-[11px] text-slate-400">Sistem Informasi Laboratorium Software Prodi MI</p>
@@ -53,10 +54,10 @@ export function PublicNavbar() {
               to={item.to}
               end={item.to === '/'}
               className={({ isActive }) =>
-                `rounded-lg px-3 py-1.5 text-sm font-medium transition ${
+                `rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${
                   isActive
-                    ? 'bg-cyan-400/15 text-cyan-300'
-                    : 'text-slate-300 hover:bg-slate-800/60 hover:text-white'
+                    ? 'bg-white/10 text-white'
+                    : 'text-slate-400 hover:bg-white/[0.05] hover:text-slate-100'
                 }`
               }
             >
@@ -69,15 +70,15 @@ export function PublicNavbar() {
           {user && role ? (
             <Link
               to={dashboardTarget}
-              className="inline-flex items-center gap-2 rounded-xl border border-cyan-400/40 bg-cyan-500/15 px-3.5 py-2 text-xs font-semibold text-cyan-200 transition hover:bg-cyan-500/25"
+              className="interactive-press inline-flex items-center gap-2 rounded-xl border border-white/15 bg-white/[0.07] px-3.5 py-2 text-xs font-semibold text-white hover:bg-white/[0.12]"
             >
-              <ShieldCheck className="h-4 w-4" />
+              <ShieldCheck className="h-4 w-4 text-blue-400" />
               Dashboard
             </Link>
           ) : (
             <Link
               to="/login"
-              className="inline-flex items-center gap-2 rounded-xl bg-cyan-400 px-3.5 py-2 text-xs font-semibold text-slate-950 transition hover:bg-cyan-300"
+              className="interactive-press inline-flex items-center gap-2 rounded-xl bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-blue-500"
             >
               <LogIn className="h-4 w-4" />
               Masuk Sistem
@@ -87,7 +88,7 @@ export function PublicNavbar() {
           <button
             type="button"
             onClick={() => setMobileOpen((prev) => !prev)}
-            className="inline-flex items-center justify-center rounded-lg border border-slate-700/80 p-2 text-slate-300 lg:hidden"
+            className="interactive-press inline-flex items-center justify-center rounded-lg border border-white/10 bg-white/[0.04] p-2 text-slate-300 lg:hidden"
             aria-label="Toggle navigasi"
             aria-expanded={mobileOpen}
           >
@@ -97,7 +98,7 @@ export function PublicNavbar() {
       </div>
 
       {mobileOpen ? (
-        <div className="border-t border-slate-800/80 bg-[#050a14]/95 px-4 py-3 lg:hidden">
+        <div className="glass-topbar border-t border-white/[0.06] px-4 py-3 lg:hidden">
           <div className="grid grid-cols-2 gap-1.5">
             {NAV_LINKS.map((item) => (
               <NavLink
@@ -107,7 +108,7 @@ export function PublicNavbar() {
                 onClick={() => setMobileOpen(false)}
                 className={({ isActive }) =>
                   `rounded-lg px-3 py-2 text-sm font-medium ${
-                    isActive ? 'bg-cyan-400/15 text-cyan-300' : 'text-slate-300 hover:bg-slate-800/60'
+                    isActive ? 'bg-white/10 text-white' : 'text-slate-300 hover:bg-white/[0.05]'
                   }`
                 }
               >

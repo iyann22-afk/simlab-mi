@@ -151,7 +151,30 @@ export function LabSchedulePage({ labCode }: { labCode: 'SW1' | 'SW2' }) {
         setConflicts((confRes.data ?? []) as BackendConflict[]);
       }
 
-      if (schedRes.error) throw schedRes.error;
+      if (schedRes.error) {
+        if (isMissingSchemaObjectError(schedRes.error)) {
+          const legacyRes = await supabase
+            .from('schedules')
+            .select('*, laboratory:laboratories(id, code, name)')
+            .eq('laboratory_id', labId)
+            .neq('status', 'dibatalkan')
+            .order('schedule_date', { ascending: true })
+            .order('start_time', { ascending: true });
+          if (legacyRes.error) throw legacyRes.error;
+          setItems((legacyRes.data ?? []) as ScheduleItem[]);
+          if (!conflictCheckUnavailable) {
+            setConflictCheckUnavailable(
+              formatSupabaseError(
+                schedRes.error,
+                'Skema jadwal mingguan SW1/SW2 belum terpasang di remote.',
+                SUPABASE_SCHEMA_DIAGNOSTIC_HINT
+              )
+            );
+          }
+          return;
+        }
+        throw schedRes.error;
+      }
       setItems((schedRes.data ?? []) as ScheduleItem[]);
     } catch (err) {
       setError(

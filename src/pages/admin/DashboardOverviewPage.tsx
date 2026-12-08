@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { motion, useReducedMotion, useScroll, useTransform } from 'motion/react';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import {
   Activity,
@@ -10,6 +11,7 @@ import {
   ShieldAlert,
   Wrench,
 } from 'lucide-react';
+import gedungSakuraImg from '../../assets/gedung-sakura.jpg';
 import { useAuth } from '../../contexts/AuthContext';
 import { useLabFilter } from '../../contexts/LabFilterContext';
 import {
@@ -21,7 +23,7 @@ import {
 import { supabase } from '../../lib/supabase';
 import { fetchPublicSchedules } from '../../services/publicData';
 import type { AuditLog, PublicScheduleItem } from '../../types/database';
-import { ACTIVITY_TYPE_LABELS, formatDateId, formatDateTimeId, formatTimeRange } from '../../utils/format';
+import { ACTIVITY_TYPE_LABELS, formatDateId, formatDateTimeId, formatSupabaseError, formatTimeRange } from '../../utils/format';
 import { EmptyState, ErrorState, LoadingState } from '../../components/common/StateViews';
 
 interface DashboardMetrics {
@@ -109,6 +111,14 @@ export function DashboardOverviewPage() {
     selectedLab === 'SW1' || selectedLab === 'SW2' ? selectedLab : undefined;
   const isStaff = can('inventory.view');
   const canAudit = can('audit.view');
+
+  const heroRef = useRef<HTMLDivElement | null>(null);
+  const prefersReduced = useReducedMotion();
+  const { scrollYProgress } = useScroll({
+    target: heroRef,
+    offset: ['start start', 'end start'],
+  });
+  const bannerParallaxY = useTransform(scrollYProgress, [0, 1], prefersReduced ? [0, 0] : [0, 36]);
 
   const [metrics, setMetrics] = useState<DashboardMetrics | null>(null);
   const [loading, setLoading] = useState(true);
@@ -227,7 +237,7 @@ export function DashboardOverviewPage() {
         recentActivities: (auditRes?.data ?? []) as AuditLog[],
       });
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal memuat ringkasan dashboard');
+      setError(formatSupabaseError(err, 'Gagal memuat ringkasan dashboard'));
     } finally {
       setLoading(false);
     }
@@ -269,41 +279,66 @@ export function DashboardOverviewPage() {
 
   const cards = isStaff
     ? [
-        { label: 'Inventaris tercatat di DB', value: metrics.totalInventoryUnits, icon: Package, accent: 'text-cyan-300' },
-        { label: 'PC tercatat di DB', value: metrics.totalComputers, icon: Monitor, accent: 'text-sky-300' },
-        { label: 'Aset baik tercatat di DB', value: metrics.goodDevices, icon: Activity, accent: 'text-emerald-300' },
-        { label: 'Aset rusak tercatat di DB', value: metrics.damagedDevices, icon: AlertTriangle, accent: 'text-rose-300' },
-        { label: 'Peminjaman Aktif', value: metrics.activeLoans, icon: ClipboardList, accent: 'text-cyan-300' },
-        { label: 'Pengajuan Menunggu', value: metrics.pendingRequests, icon: ShieldAlert, accent: 'text-amber-300' },
-        { label: 'Maintenance Aktif', value: metrics.activeMaintenance, icon: Wrench, accent: 'text-teal-300' },
-        { label: 'Laporan Kerusakan', value: metrics.openHelpdesk, icon: AlertTriangle, accent: 'text-rose-300' },
+        { label: 'Inventaris tercatat di DB', value: metrics.totalInventoryUnits, icon: Package, accent: 'text-blue-400' },
+        { label: 'PC tercatat di DB', value: metrics.totalComputers, icon: Monitor, accent: 'text-slate-300' },
+        { label: 'Aset baik tercatat di DB', value: metrics.goodDevices, icon: Activity, accent: 'text-emerald-400' },
+        { label: 'Aset rusak tercatat di DB', value: metrics.damagedDevices, icon: AlertTriangle, accent: 'text-rose-400' },
+        { label: 'Peminjaman Aktif', value: metrics.activeLoans, icon: ClipboardList, accent: 'text-blue-400' },
+        { label: 'Pengajuan Menunggu', value: metrics.pendingRequests, icon: ShieldAlert, accent: 'text-amber-400' },
+        { label: 'Maintenance Aktif', value: metrics.activeMaintenance, icon: Wrench, accent: 'text-slate-300' },
+        { label: 'Laporan Kerusakan', value: metrics.openHelpdesk, icon: AlertTriangle, accent: 'text-rose-400' },
       ]
     : [
-        { label: 'Peminjaman Aktif Anda', value: metrics.activeLoans, icon: ClipboardList, accent: 'text-cyan-300' },
-        { label: 'Pengajuan Menunggu', value: metrics.pendingRequests, icon: ShieldAlert, accent: 'text-amber-300' },
-        { label: 'Tiket Kerusakan Aktif', value: metrics.openHelpdesk, icon: AlertTriangle, accent: 'text-rose-300' },
-        { label: 'Jadwal Lab Terdekat', value: metrics.upcomingSchedules.length, icon: Calendar, accent: 'text-teal-300' },
+        { label: 'Peminjaman Aktif Anda', value: metrics.activeLoans, icon: ClipboardList, accent: 'text-blue-400' },
+        { label: 'Pengajuan Menunggu', value: metrics.pendingRequests, icon: ShieldAlert, accent: 'text-amber-400' },
+        { label: 'Tiket Kerusakan Aktif', value: metrics.openHelpdesk, icon: AlertTriangle, accent: 'text-rose-400' },
+        { label: 'Jadwal Lab Terdekat', value: metrics.upcomingSchedules.length, icon: Calendar, accent: 'text-slate-300' },
       ];
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="font-display text-2xl font-bold text-white">Dashboard Operasional SILABSMI</h1>
-        <p className="text-xs text-slate-400">
-          Statistik transaksi dan inventaris tersimpan ({selectedLab === 'ALL' ? 'Semua Laboratorium' : selectedLab}).
-        </p>
+      {/* Living Glass Parallax Header */}
+      <div
+        ref={heroRef}
+        className="surface-admin relative overflow-hidden rounded-3xl p-6 sm:p-7"
+      >
+        <motion.img
+          style={{ y: bannerParallaxY }}
+          src={gedungSakuraImg}
+          alt=""
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover object-center opacity-15"
+        />
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#080c12]/95 via-[#080c12]/80 to-[#080c12]/55" />
+        <div className="relative flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <p className="text-xs font-medium text-blue-300">
+              Gedung Sakura · {selectedLab === 'ALL' ? 'Laboratorium Software 1 & 2' : selectedLab}
+            </p>
+            <h1 className="mt-1 font-display text-2xl font-bold text-white sm:text-3xl">
+              Dashboard Operasional SILABSMI
+            </h1>
+            <p className="mt-1 text-xs text-slate-300">
+              Ringkasan transaksi, kesiapan perangkat, dan jejak audit secara langsung dari database.
+            </p>
+          </div>
+          <div className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.05] px-3.5 py-1.5 text-xs text-slate-200 backdrop-blur-md">
+            <span className="h-2 w-2 rounded-full bg-emerald-400" />
+            Sistem Terhubung
+          </div>
+        </div>
       </div>
 
       <VerifiedFacilitiesPanel labCode={verifiedLabCode} />
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {cards.map((card) => (
-          <div key={card.label} className="surface-admin rounded-2xl p-4">
+          <div key={card.label} className="surface-admin interactive-card rounded-2xl p-4">
             <div className="flex items-center justify-between text-xs text-slate-400">
               <span>{card.label}</span>
               <card.icon className={`h-4 w-4 ${card.accent}`} />
             </div>
-            <p className="mt-2 font-display text-2xl font-bold text-white">{card.value}</p>
+            <p className="mt-2 font-display text-2xl font-bold tabular-nums text-white">{card.value}</p>
           </div>
         ))}
       </div>
@@ -318,18 +353,19 @@ export function DashboardOverviewPage() {
             <div className="h-64 w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={metrics.roomComparison}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
+                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.07)" />
                   <XAxis dataKey="name" stroke="#94a3b8" fontSize={12} />
                   <YAxis stroke="#94a3b8" fontSize={12} allowDecimals={false} />
                   <Tooltip
                     contentStyle={{
-                      backgroundColor: '#0a1222',
-                      borderColor: '#334155',
+                      backgroundColor: 'rgba(13, 19, 29, 0.92)',
+                      borderColor: 'rgba(255,255,255,0.12)',
+                      borderRadius: '12px',
                       fontSize: '12px',
                     }}
                   />
-                  <Bar dataKey="aset" name="Total Aset" fill="#22d3ee" radius={[6, 6, 0, 0]} />
-                  <Bar dataKey="komputer" name="Komputer" fill="#14b8a6" radius={[6, 6, 0, 0]} />
+                  <Bar dataKey="aset" name="Total Aset" fill="#3b82f6" radius={[6, 6, 0, 0]} />
+                  <Bar dataKey="komputer" name="Komputer" fill="#64748b" radius={[6, 6, 0, 0]} />
                   <Bar dataKey="rusak" name="Rusak" fill="#f43f5e" radius={[6, 6, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
@@ -339,7 +375,7 @@ export function DashboardOverviewPage() {
 
         <div className={`surface-admin rounded-2xl p-5 ${isStaff ? 'lg:col-span-6' : 'lg:col-span-12'}`}>
           <div className="mb-3 flex items-center gap-2">
-            <Calendar className="h-4 w-4 text-cyan-400" />
+            <Calendar className="h-4 w-4 text-blue-400" />
             <h2 className="font-display text-sm font-bold text-white">Jadwal Terdekat</h2>
           </div>
           {metrics.upcomingSchedules.length === 0 ? (
@@ -349,10 +385,10 @@ export function DashboardOverviewPage() {
               {metrics.upcomingSchedules.map((s) => (
                 <div
                   key={s.id}
-                  className="flex items-center justify-between rounded-xl border border-slate-800 bg-slate-900/50 p-3 text-xs"
+                  className="flex items-center justify-between rounded-xl border border-white/[0.07] bg-white/[0.03] p-3 text-xs"
                 >
                   <div>
-                    <span className="font-mono text-[10px] text-cyan-300">
+                    <span className="font-mono text-[10px] text-blue-300">
                       {s.laboratory?.code} · {ACTIVITY_TYPE_LABELS[s.activity_type]}
                     </span>
                     <p className="font-semibold text-white">{s.title}</p>
@@ -378,10 +414,10 @@ export function DashboardOverviewPage() {
               {metrics.recentActivities.map((act) => (
                 <div
                   key={act.id}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800/80 bg-slate-900/40 px-3 py-2"
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/[0.07] bg-white/[0.03] px-3 py-2"
                 >
                   <div>
-                    <span className="mr-2 rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] text-cyan-300">
+                    <span className="mr-2 rounded border border-white/10 bg-white/[0.05] px-1.5 py-0.5 font-mono text-[10px] text-blue-300">
                       {act.action}
                     </span>
                     <span className="text-slate-200">{act.summary}</span>

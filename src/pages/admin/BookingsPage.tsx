@@ -5,7 +5,7 @@ import { useLabFilter } from '../../contexts/LabFilterContext';
 import { supabase } from '../../lib/supabase';
 import { recordAuditLog } from '../../services/audit';
 import type { BookingStatus, RoomBooking } from '../../types/database';
-import { BOOKING_STATUS_LABELS, formatDateId, formatTimeRange, getStatusBadgeClass } from '../../utils/format';
+import { BOOKING_STATUS_LABELS, formatDateId, formatSupabaseError, formatTimeRange, getStatusBadgeClass, isMissingSchemaObjectError } from '../../utils/format';
 import { findScheduleConflicts, isValidTimeRange, type TimeSlotCandidate } from '../../utils/scheduleConflict';
 import { EmptyState, ErrorState, LoadingState } from '../../components/common/StateViews';
 import { ActionReasonDialog, ModalDialog } from '../../components/common/ModalDialog';
@@ -90,7 +90,7 @@ export function BookingsPage() {
       );
       setOccupiedSlots(slots);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal memuat booking ruangan');
+      setError(formatSupabaseError(err, 'Gagal memuat booking ruangan'));
     } finally {
       setLoading(false);
     }
@@ -146,7 +146,7 @@ export function BookingsPage() {
     setSaving(true);
     try {
       const code = `BKG-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
-      const { error: err } = await supabase.from('room_bookings').insert({
+      const basePayload = {
         booking_code: code,
         requester_id: profile.id,
         laboratory_id: form.laboratory_id,
@@ -155,18 +155,40 @@ export function BookingsPage() {
         start_time: form.start_time,
         end_time: form.end_time,
         participant_count: Number(form.participant_count),
+        notes: form.notes.trim() || null,
+        status: 'menunggu' as const,
+      };
+      const extendedPayload = {
+        ...basePayload,
         group_leader: form.group_leader.trim() || null,
         group_members: form.group_members.trim() || null,
         supervisor_name: form.supervisor_name.trim() || null,
         examiner_names: form.examiner_names.trim() || null,
-        notes: form.notes.trim() || null,
-        status: 'menunggu',
-      });
-      if (err) throw err;
+      };
+      const { error: err } = await supabase.from('room_bookings').insert(extendedPayload);
+      if (err) {
+        if (isMissingSchemaObjectError(err)) {
+          const extraNotes = [
+            form.notes.trim(),
+            form.group_leader.trim() ? `Ketua: ${form.group_leader.trim()}` : '',
+            form.group_members.trim() ? `Anggota: ${form.group_members.trim()}` : '',
+            form.supervisor_name.trim() ? `Pembimbing: ${form.supervisor_name.trim()}` : '',
+            form.examiner_names.trim() ? `Penguji: ${form.examiner_names.trim()}` : '',
+          ]
+            .filter(Boolean)
+            .join(' | ');
+          const { error: fallbackErr } = await supabase
+            .from('room_bookings')
+            .insert({ ...basePayload, notes: extraNotes || null });
+          if (fallbackErr) throw fallbackErr;
+        } else {
+          throw err;
+        }
+      }
       setModalOpen(false);
       await load();
     } catch (err) {
-      setFormError(err instanceof Error ? err.message : 'Gagal mengajukan booking');
+      setFormError(formatSupabaseError(err, 'Gagal mengajukan booking'));
     } finally {
       setSaving(false);
     }

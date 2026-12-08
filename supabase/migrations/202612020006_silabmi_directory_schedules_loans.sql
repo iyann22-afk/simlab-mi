@@ -32,6 +32,30 @@ create index if not exists idx_lecturers_position on public.lecturers (position_
 create index if not exists idx_lecturers_education on public.lecturers (education);
 create index if not exists idx_lecturers_category on public.lecturers (lecturer_category);
 
+create or replace function public.get_public_lecturers()
+returns table (
+  id uuid,
+  full_name text,
+  position_title text,
+  academic_title text,
+  education text,
+  scientific_field text
+)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select l.id, l.full_name, l.position_title, l.academic_title, l.education, l.scientific_field
+  from public.lecturers l
+  where l.status = 'aktif'
+    and l.lecturer_category = 'tetap_prodi'
+  order by l.full_name;
+$$;
+
+revoke all on function public.get_public_lecturers() from public, anon;
+grant execute on function public.get_public_lecturers() to anon, authenticated;
+
 -- Seed idempoten 9 dosen awal + 8 referensi dosen pengampu tambahan
 do $$
 declare
@@ -314,7 +338,11 @@ begin
     raise exception 'Forbidden: akun tidak aktif';
   end if;
 
-  if p_entity_table in ('students', 'lecturers', 'technicians') then
+  if p_entity_table = 'students' then
+    if not (v_role = any(array['super_admin', 'admin_lab']::public.app_role[])) then
+      raise exception 'Forbidden: hanya Super Admin atau Admin Lab yang diizinkan mencatat log direktori mahasiswa';
+    end if;
+  elsif p_entity_table in ('lecturers', 'technicians') then
     if not (v_role = any(array['super_admin', 'admin_lab', 'kepala_lab', 'kaprodi', 'kajur', 'dosen']::public.app_role[])) then
       raise exception 'Forbidden: role tidak diizinkan mencatat log direktori akademik';
     end if;
@@ -442,13 +470,16 @@ alter table public.schedules
   add column if not exists assigned_lecturer_names text,
   add column if not exists is_combined boolean not null default false,
   add column if not exists is_fixed boolean not null default false,
-  add column if not exists workflow_status text not null default 'diterbitkan',
+  add column if not exists workflow_status text not null default 'draft',
   add column if not exists effective_start_date date,
   add column if not exists effective_end_date date,
   add column if not exists needs_verification boolean not null default false,
   add column if not exists verification_note text,
   add column if not exists source_reference text,
   add column if not exists source_slot_key text;
+
+alter table public.schedules
+  alter column workflow_status set default 'draft';
 
 do $$
 begin
@@ -488,14 +519,81 @@ create unique index if not exists idx_schedules_source_slot_key
 create index if not exists idx_schedules_lab_day_workflow
   on public.schedules (laboratory_id, day_of_week, workflow_status);
 
--- Public read hanya melihat jadwal yang diterbitkan; staff melihat semua termasuk draft
+-- Public reads use a narrow SECURITY DEFINER RPC; table reads remain staff-only.
 drop policy if exists "schedules_public_read" on public.schedules;
-create policy "schedules_public_read" on public.schedules
-  for select to anon, authenticated
-  using (
-    (status <> 'dibatalkan' and workflow_status = 'diterbitkan')
-    or public.has_any_role('super_admin', 'admin_lab', 'kepala_lab', 'teknisi', 'kaprodi', 'kajur', 'dosen')
-  );
+drop policy if exists "schedules_staff_read" on public.schedules;
+create policy "schedules_staff_read" on public.schedules
+  for select to authenticated
+  using (public.has_any_role('super_admin', 'admin_lab', 'kepala_lab', 'teknisi', 'kaprodi', 'kajur', 'dosen'));
+
+revoke select on table public.schedules from public, anon;
+
+create or replace function public.get_public_schedules(
+  p_limit integer default 30,
+  p_upcoming_only boolean default false,
+  p_laboratory_id uuid default null
+)
+returns table (
+  id uuid,
+  laboratory_id uuid,
+  activity_type public.schedule_activity_type,
+  title text,
+  course_name text,
+  class_name text,
+  lecturer_name text,
+  schedule_date date,
+  start_time time,
+  end_time time,
+  location_detail text,
+  status public.schedule_status,
+  academic_year text,
+  academic_semester text,
+  semester_number integer,
+  cohort_year integer,
+  participant_classes text[],
+  day_of_week integer,
+  day_name text,
+  session_format text,
+  team_lecturer_names text,
+  assigned_lecturer_names text,
+  is_combined boolean,
+  is_fixed boolean,
+  effective_start_date date,
+  effective_end_date date,
+  laboratory jsonb
+)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select
+    s.id, s.laboratory_id, s.activity_type, s.title, s.course_name, s.class_name,
+    s.lecturer_name, s.schedule_date, s.start_time, s.end_time, s.location_detail,
+    s.status, s.academic_year, s.academic_semester, s.semester_number, s.cohort_year,
+    s.participant_classes, s.day_of_week, s.day_name, s.session_format,
+    s.team_lecturer_names, s.assigned_lecturer_names, s.is_combined, s.is_fixed,
+    s.effective_start_date, s.effective_end_date,
+    jsonb_build_object('id', l.id, 'code', l.code, 'name', l.name)
+  from public.schedules s
+  join public.laboratories l on l.id = s.laboratory_id and l.is_active
+  where s.status <> 'dibatalkan'
+    and s.workflow_status = 'diterbitkan'
+    and (p_laboratory_id is null or s.laboratory_id = p_laboratory_id)
+    and (
+      not coalesce(p_upcoming_only, false)
+      or s.schedule_date >= current_date
+      or (
+        s.schedule_date is null
+        and (s.effective_end_date is null or s.effective_end_date >= current_date)
+      )
+    )
+  order by s.schedule_date nulls last, s.day_of_week nulls last, s.start_time
+  limit greatest(1, least(coalesce(p_limit, 30), 120));
+$$;
+
+revoke all on function public.get_public_schedules(integer, boolean, uuid) from public, anon;
+grant execute on function public.get_public_schedules(integer, boolean, uuid) to anon, authenticated;
 
 -- Jadwal tidak di-seed; sumber lokal perlu diverifikasi pemilik sebelum impor operasional.
 -- Gunakan RPC import_lab_schedules_batch setelah sumber resmi diverifikasi; semua baris masuk sebagai draft.
@@ -1366,22 +1464,22 @@ begin
     if v_role <> 'mahasiswa' then
       raise exception 'Hanya akun mahasiswa yang dapat mengaitkan identitas mahasiswanya sendiri';
     end if;
-    if not exists (select 1 from public.students s where s.id = p_student_id and s.status = 'aktif') then
-      raise exception 'Mahasiswa tidak ditemukan atau tidak aktif';
-    end if;
-    if not exists (select 1 from public.students s where s.id = p_student_id and s.user_id = v_actor) then
-      raise exception 'Identitas mahasiswa tidak terhubung ke akun pemohon';
+    if not exists (
+      select 1 from public.students s
+      where s.id = p_student_id and s.status = 'aktif' and s.user_id = v_actor
+    ) then
+      raise exception 'Identitas mahasiswa aktif tidak ditemukan atau tidak terhubung ke akun pemohon';
     end if;
   end if;
   if p_lecturer_id is not null then
     if not (v_role = any(array['dosen', 'kaprodi', 'kajur', 'kepala_lab']::public.app_role[])) then
       raise exception 'Hanya akun dosen yang dapat mengaitkan identitas dosennya sendiri';
     end if;
-    if not exists (select 1 from public.lecturers l where l.id = p_lecturer_id and l.status = 'aktif') then
-      raise exception 'Dosen tidak ditemukan atau tidak aktif';
-    end if;
-    if not exists (select 1 from public.lecturers l where l.id = p_lecturer_id and l.user_id = v_actor) then
-      raise exception 'Identitas dosen tidak terhubung ke akun pemohon';
+    if not exists (
+      select 1 from public.lecturers l
+      where l.id = p_lecturer_id and l.status = 'aktif' and l.user_id = v_actor
+    ) then
+      raise exception 'Identitas dosen aktif tidak ditemukan atau tidak terhubung ke akun pemohon';
     end if;
   end if;
 

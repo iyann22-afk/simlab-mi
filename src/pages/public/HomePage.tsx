@@ -80,11 +80,10 @@ export function HomePage() {
     offset: ['start start', 'end start'],
   });
 
-  // Multi-layer parallax transforms (disabled automatically if prefers-reduced-motion)
-  const bgSlowY = useTransform(heroProgress, [0, 1], prefersReduced ? [0, 0] : [0, 95]);
-  const gridMidY = useTransform(heroProgress, [0, 1], prefersReduced ? [0, 0] : [0, 55]);
-  const heroCardY = useTransform(heroProgress, [0, 1], prefersReduced ? [0, 0] : [0, -48]);
-  const heroTextY = useTransform(heroProgress, [0, 1], prefersReduced ? [0, 0] : [0, -24]);
+  // Subtle parallax transforms (disabled automatically if prefers-reduced-motion)
+  const bgSlowY = useTransform(heroProgress, [0, 1], prefersReduced ? [0, 0] : [0, 42]);
+  const heroCardY = useTransform(heroProgress, [0, 1], prefersReduced ? [0, 0] : [0, -32]);
+  const heroTextY = useTransform(heroProgress, [0, 1], prefersReduced ? [0, 0] : [0, -16]);
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -136,88 +135,81 @@ export function HomePage() {
 
   return (
     <div className="relative">
-      {/* 2. HERO SECTION WITH MULTI-LAYER PARALLAX */}
+      {/* 2. HERO SECTION WITH ARCHITECTURAL PARALLAX */}
       <section
         ref={heroRef}
-        className="relative overflow-hidden border-b border-slate-800/80 bg-[#050a14] pt-12 pb-20 lg:pt-20 lg:pb-28"
+        className="ambient-canvas relative overflow-hidden border-b border-white/[0.07] bg-[#080c12] pt-14 pb-22 lg:pt-24 lg:pb-28"
       >
-        {/* Layer 1 (Slowest): Atmospheric radial glow */}
-        <motion.div
-          style={{ y: bgSlowY }}
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0"
-        >
-          <div className="absolute -top-36 left-1/4 h-[520px] w-[520px] rounded-full bg-cyan-500/12 blur-[120px]" />
-          <div className="absolute right-0 bottom-0 h-[420px] w-[420px] rounded-full bg-teal-500/10 blur-[110px]" />
-        </motion.div>
-
-        {/* Layer 2 (Mid): Technical grid */}
-        <motion.div
-          style={{ y: gridMidY }}
-          aria-hidden="true"
-          className="tech-grid pointer-events-none absolute inset-0 opacity-65"
-        />
-
         <div className="relative mx-auto grid max-w-7xl items-center gap-12 px-4 sm:px-6 lg:grid-cols-12 lg:px-8">
-          {/* Layer 3 (Foreground text) */}
           <motion.div style={{ y: heroTextY }} className="space-y-6 lg:col-span-6">
-            <h1 className="font-display text-3xl font-bold leading-tight tracking-tight text-white sm:text-4xl lg:text-5xl">
-              Sistem Informasi Laboratorium Software{' '}
-              <span className="bg-gradient-to-r from-cyan-300 via-teal-300 to-sky-400 bg-clip-text text-transparent">
-                Prodi MI (SILABSMI)
-              </span>
+            <p className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-3.5 py-1.5 text-xs font-medium text-slate-300 backdrop-blur-md">
+              <span className="h-1.5 w-1.5 rounded-full bg-blue-500" />
+              Politeknik Negeri Lampung · Program Studi D3 Manajemen Informatika
+            </p>
+
+            <h1 className="font-display text-3xl font-bold leading-[1.12] tracking-tight text-white sm:text-4xl lg:text-[3.1rem]">
+              Sistem Informasi Laboratorium Software Prodi MI
             </h1>
 
             <p className="max-w-xl text-base leading-relaxed text-slate-300 sm:text-lg">
-              <strong>SILABSMI</strong> — Sistem Informasi Laboratorium Software Prodi MI adalah
-              pusat kendali digital untuk operasional, inventaris aset, workstation, peminjaman
-              perangkat, penjadwalan praktikum &amp; Tugas Akhir, serta tata kelola SOP pada{' '}
-              <strong>Laboratorium Software 1</strong> dan <strong>Laboratorium Software 2</strong>.
+              <strong className="font-semibold text-white">SILABSMI</strong> mengelola operasional,
+              inventaris aset, workstation, peminjaman perangkat, penjadwalan praktikum dan Tugas
+              Akhir, serta tata kelola SOP untuk{' '}
+              <strong className="font-semibold text-white">Laboratorium Software 1</strong> dan{' '}
+              <strong className="font-semibold text-white">Laboratorium Software 2</strong> di
+              Gedung Sakura.
             </p>
 
             <div className="flex flex-wrap items-center gap-3 pt-1">
               <Link
                 to="/layanan"
-                className="inline-flex items-center gap-2 rounded-xl bg-cyan-400 px-5 py-3 text-sm font-semibold text-slate-950 shadow-lg shadow-cyan-500/20 transition hover:-translate-y-0.5 hover:bg-cyan-300"
+                className="interactive-press inline-flex items-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white shadow-sm hover:bg-blue-500"
               >
                 Layanan &amp; Poster SOP
                 <ArrowRight className="h-4 w-4" />
               </Link>
+              <Link
+                to="/jadwal"
+                className="interactive-press inline-flex items-center gap-2 rounded-xl border border-white/12 bg-white/[0.05] px-5 py-3 text-sm font-semibold text-slate-100 backdrop-blur-md hover:bg-white/[0.09]"
+              >
+                <Calendar className="h-4 w-4 text-blue-400" />
+                Lihat Jadwal Lab
+              </Link>
             </div>
           </motion.div>
 
-          {/* Layer 4 (Fastest Foreground Visual Depth Card) */}
           <motion.div style={{ y: heroCardY }} className="relative lg:col-span-6">
-            <div className="relative overflow-hidden rounded-3xl border border-cyan-400/25 bg-[#0a1222] shadow-2xl shadow-cyan-950/50">
-              <img
+            <div className="group relative overflow-hidden rounded-3xl border border-white/12 bg-[#0d131d] shadow-2xl shadow-black/60">
+              <motion.img
+                style={{ y: bgSlowY }}
                 src={gedungSakuraImg}
                 alt="Gedung Sakura Program Studi Manajemen Informatika Politeknik Negeri Lampung"
-                className="h-[340px] w-full object-cover object-center sm:h-[420px]"
+                className="h-[340px] w-full scale-105 object-cover object-center transition-transform duration-500 group-hover:scale-[1.07] sm:h-[430px]"
               />
-              <div className="absolute inset-0 bg-gradient-to-t from-[#050a14] via-[#050a14]/25 to-transparent" />
-              <div className="absolute inset-x-0 bottom-0 p-6">
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 bg-[#050a14]/80 p-4 backdrop-blur-md">
+              <div className="absolute inset-0 bg-gradient-to-t from-[#080c12]/90 via-[#080c12]/25 to-transparent" />
+              <div className="absolute inset-x-0 bottom-0 p-5 sm:p-6">
+                <div className="surface-panel flex flex-wrap items-center justify-between gap-3 rounded-2xl p-4">
                   <div>
                     <a
                       href={GEDUNG_SAKURA_MAPS_URL}
                       target="_blank"
                       rel="noopener noreferrer"
                       title="Buka lokasi Gedung Sakura di Google Maps"
-                      className="inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-wider text-cyan-300 transition hover:text-cyan-200 hover:underline"
+                      className="inline-flex items-center gap-1.5 text-xs font-medium text-blue-300 transition-colors hover:text-blue-200 hover:underline"
                     >
-                      <MapPin className="h-3.5 w-3.5 shrink-0" />
-                      Gedung Sakura · Lantai 2
+                      <MapPin className="h-3.5 w-3.5 shrink-0 text-blue-400" />
+                      Gedung Sakura, Lantai 2
                     </a>
-                    <p className="font-display text-sm font-semibold text-white">
+                    <p className="mt-0.5 font-display text-sm font-semibold text-white">
                       Laboratorium Software 1 &amp; Software 2
                     </p>
                   </div>
                   <Link
-                    to="/jadwal"
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-400/40 bg-cyan-500/15 px-3 py-1.5 text-xs font-medium text-cyan-200 hover:bg-cyan-500/25"
+                    to="/fasilitas"
+                    className="interactive-press inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/[0.08] px-3 py-1.5 text-xs font-medium text-white hover:bg-white/[0.14]"
                   >
-                    <Calendar className="h-3.5 w-3.5" />
-                    Cek Jadwal
+                    <Monitor className="h-3.5 w-3.5 text-blue-400" />
+                    Fasilitas Lab
                   </Link>
                 </div>
               </div>
@@ -235,9 +227,9 @@ export function HomePage() {
         ) : null}
         <div className="grid gap-10 lg:grid-cols-12 lg:items-center">
           <div className="space-y-4 lg:col-span-5">
-            <span className="font-mono text-xs uppercase tracking-widest text-cyan-400">
-              01 / Profil Laboratorium
-            </span>
+            <p className="text-xs font-semibold text-blue-400">
+              Profil Laboratorium
+            </p>
             <h2 className="font-display text-3xl font-bold text-white sm:text-4xl">
               Pusat Praktikum Rekayasa Perangkat Lunak, Jaringan, dan IoT
             </h2>
@@ -248,17 +240,17 @@ export function HomePage() {
                 target="_blank"
                 rel="noopener noreferrer"
                 title="Buka lokasi Gedung Sakura di Google Maps"
-                className="font-semibold text-cyan-300 underline decoration-cyan-400/40 underline-offset-4 transition hover:text-cyan-200"
+                className="font-semibold text-blue-300 underline decoration-blue-400/40 underline-offset-4 transition-colors hover:text-blue-200"
               >
                 Gedung Sakura Lantai 2
               </a>
               , Laboratorium Software Program Studi Manajemen Informatika Politeknik Negeri Lampung
-              mendukung pembelajaran terapan, penelitian mahasiswa, seminar &amp; sidang Tugas Akhir,
+              mendukung pembelajaran terapan, penelitian mahasiswa, seminar dan sidang Tugas Akhir,
               serta pengelolaan aset berbasis data aktual.
             </p>
             <Link
               to="/profil"
-              className="inline-flex items-center gap-2 text-sm font-semibold text-cyan-300 hover:text-cyan-200"
+              className="inline-flex items-center gap-2 text-sm font-semibold text-blue-300 transition-colors hover:text-blue-200"
             >
               Lihat Visi, Misi &amp; Fungsi Laboratorium
               <ArrowRight className="h-4 w-4" />
@@ -352,9 +344,9 @@ export function HomePage() {
       {/* 5. SOFTWARE 1 DAN SOFTWARE 2 */}
       <RevealSection className="mx-auto max-w-7xl px-4 py-20 sm:px-6 lg:px-8">
         <div className="mb-10">
-          <span className="font-mono text-xs uppercase tracking-widest text-cyan-400">
-            03 / Dua Ruang Laboratorium
-          </span>
+          <p className="text-xs font-semibold text-blue-400">
+            Dua Ruang Laboratorium
+          </p>
           <h2 className="mt-1 font-display text-3xl font-bold text-white">
             Laboratorium Software 1 &amp; Laboratorium Software 2
           </h2>
@@ -365,7 +357,7 @@ export function HomePage() {
               target="_blank"
               rel="noopener noreferrer"
               title="Buka lokasi Gedung Sakura di Google Maps"
-              className="font-medium text-cyan-300 underline decoration-cyan-400/40 underline-offset-4 transition hover:text-cyan-200"
+              className="font-medium text-blue-300 underline decoration-blue-400/40 underline-offset-4 transition-colors hover:text-blue-200"
             >
               Gedung Sakura Lantai 2
             </a>{' '}
@@ -382,17 +374,19 @@ export function HomePage() {
             return (
               <div
                 key={code}
-                className="surface-panel flex flex-col justify-between overflow-hidden rounded-3xl transition hover:border-cyan-400/40"
+                className="surface-panel interactive-card group flex flex-col justify-between overflow-hidden rounded-3xl"
               >
                 <div>
-                  <img
-                    src={roomImg}
-                    alt={`Ruang ${title}`}
-                    className="h-52 w-full object-cover"
-                  />
+                  <div className="overflow-hidden">
+                    <img
+                      src={roomImg}
+                      alt={`Ruang ${title}`}
+                      className="h-56 w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
+                    />
+                  </div>
                   <div className="p-7 pb-0">
                     <div className="flex items-center justify-between">
-                      <span className="rounded-lg border border-cyan-400/35 bg-cyan-500/10 px-2.5 py-1 font-mono text-xs font-semibold text-cyan-300">
+                      <span className="rounded-lg border border-white/12 bg-white/[0.06] px-2.5 py-1 font-mono text-xs font-semibold text-blue-300">
                         {code}
                       </span>
                       <a
@@ -400,9 +394,9 @@ export function HomePage() {
                         target="_blank"
                         rel="noopener noreferrer"
                         title="Buka lokasi Gedung Sakura di Google Maps"
-                        className="inline-flex items-center gap-1 text-xs text-slate-400 transition hover:text-cyan-300 hover:underline"
+                        className="inline-flex items-center gap-1 text-xs text-slate-400 transition-colors hover:text-blue-300 hover:underline"
                       >
-                        <MapPin className="h-3.5 w-3.5 text-cyan-400" />
+                        <MapPin className="h-3.5 w-3.5 text-blue-400" />
                         {normalizeBuildingName(lab?.building)} · {lab?.floor ?? 'Lantai 2'}
                       </a>
                     </div>
@@ -414,22 +408,22 @@ export function HomePage() {
                   </div>
                 </div>
 
-                <div className="mx-7 mt-6 mb-7 grid grid-cols-3 gap-3 border-t border-slate-800 pt-5 text-xs">
+                <div className="mx-7 mt-6 mb-7 grid grid-cols-3 gap-3 border-t border-white/[0.07] pt-5 text-xs">
                   <div>
-                    <span className="block text-slate-400">Kapasitas</span>
-                    <span className="mt-0.5 block font-mono text-sm font-semibold text-white">
-                      {lab?.capacity != null ? `${lab.capacity} org` : 'Belum diisi'}
+                    <span className="block text-slate-400">Kondisi PC</span>
+                    <span className="mt-0.5 block font-mono text-sm font-semibold tabular-nums text-white">
+                      {facilityTotals.goodComputerCount}/{facilityTotals.computerCount} baik
                     </span>
                   </div>
                   <div>
                     <span className="block text-slate-400">Jumlah Komputer</span>
-                    <span className="mt-0.5 block font-mono text-sm font-semibold text-white">
+                    <span className="mt-0.5 block font-mono text-sm font-semibold tabular-nums text-white">
                       {facilityTotals.computerCount} unit
                     </span>
                   </div>
                   <div>
                     <span className="block text-slate-400">Unit terhitung*</span>
-                    <span className="mt-0.5 block font-mono text-sm font-semibold text-white">
+                    <span className="mt-0.5 block font-mono text-sm font-semibold tabular-nums text-white">
                       {facilityTotals.countedUnitCount} unit
                     </span>
                   </div>
@@ -444,14 +438,13 @@ export function HomePage() {
       </RevealSection>
 
       {/* 6. FASILITAS LABORATORIUM */}
-      <section className="relative overflow-hidden border-y border-slate-800/80 bg-[#080f1e] py-20">
-        <div className="tech-grid-fine pointer-events-none absolute inset-0 opacity-50" />
+      <section className="relative overflow-hidden border-y border-white/[0.07] bg-[#0b1019] py-20">
         <div className="relative mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
             <div>
-              <span className="font-mono text-xs uppercase tracking-widest text-teal-400">
-                04 / Infrastruktur Laboratorium
-              </span>
+              <p className="text-xs font-semibold text-blue-400">
+                Infrastruktur Laboratorium
+              </p>
               <h2 className="mt-1 font-display text-3xl font-bold text-white">
                 Kategori Fasilitas Terverifikasi
               </h2>
@@ -462,7 +455,7 @@ export function HomePage() {
             </div>
             <Link
               to="/fasilitas"
-              className="inline-flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-900/70 px-4 py-2 text-xs font-semibold text-slate-200 hover:border-cyan-400/50"
+              className="interactive-press inline-flex items-center gap-2 rounded-xl border border-white/12 bg-white/[0.05] px-4 py-2 text-xs font-semibold text-slate-200 hover:bg-white/[0.09]"
             >
               Lihat Rincian Fasilitas
               <ArrowRight className="h-3.5 w-3.5" />
@@ -511,29 +504,29 @@ export function HomePage() {
       <RevealSection className="mx-auto max-w-7xl px-4 py-20 sm:px-6 lg:px-8">
         <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
           <div>
-            <span className="font-mono text-xs uppercase tracking-widest text-cyan-400">
-              05 / Struktur Pengelola
-            </span>
+            <p className="text-xs font-semibold text-blue-400">
+              Struktur Pengelola
+            </p>
             <h2 className="mt-1 font-display text-3xl font-bold text-white">Struktur Organisasi Laboratorium</h2>
           </div>
-          <Link to="/organisasi" className="text-xs font-semibold text-cyan-300 hover:text-cyan-200">
-            Lihat Diagram Lengkap →
+          <Link to="/organisasi" className="text-xs font-semibold text-blue-300 transition-colors hover:text-blue-200">
+            Lihat Diagram Lengkap
           </Link>
         </div>
 
         <div className="relative mx-auto max-w-3xl">
           <div
             aria-hidden="true"
-            className="absolute bottom-8 left-5 top-8 w-px bg-gradient-to-b from-cyan-400/70 via-teal-400/50 to-cyan-400/20 sm:left-6"
+            className="absolute bottom-8 left-5 top-8 w-px bg-gradient-to-b from-blue-500/60 via-slate-600/40 to-transparent sm:left-6"
           />
           <ol className="space-y-4">
             {ORGANIZATION_HIERARCHY.map((member, index) => (
               <li key={member.title} className="relative flex gap-4 sm:gap-5">
-                <span className="z-10 flex h-10 w-10 shrink-0 items-center justify-center self-center rounded-full border border-cyan-300/50 bg-[#081321] font-mono text-xs font-bold text-cyan-200 shadow-lg shadow-cyan-950/50 sm:h-12 sm:w-12">
+                <span className="z-10 flex h-10 w-10 shrink-0 items-center justify-center self-center rounded-full border border-white/15 bg-[#0d131d] font-mono text-xs font-bold text-blue-300 shadow-lg shadow-black/40 sm:h-12 sm:w-12">
                   {String(index + 1).padStart(2, '0')}
                 </span>
-                <div className="surface-panel min-w-0 flex-1 rounded-2xl border border-slate-800 p-4 transition hover:border-cyan-400/40 sm:p-5">
-                  <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-teal-300">
+                <div className="surface-panel interactive-card min-w-0 flex-1 rounded-2xl p-4 sm:p-5">
+                  <p className="text-xs font-medium text-blue-300">
                     {member.title}
                   </p>
                   <h3 className="mt-1 break-words font-display text-base font-semibold leading-snug text-white sm:text-lg">
@@ -547,18 +540,18 @@ export function HomePage() {
       </RevealSection>
 
       {/* 8. JADWAL KEGIATAN & 9. PENGUMUMAN */}
-      <RevealSection className="border-y border-slate-800/80 bg-[#080f1e] py-20">
+      <RevealSection className="border-y border-white/[0.07] bg-[#0b1019] py-20">
         <div className="mx-auto grid max-w-7xl gap-10 px-4 sm:px-6 lg:grid-cols-12 lg:px-8">
           <div className="space-y-5 lg:col-span-7">
             <div className="flex items-end justify-between">
               <div>
-                <span className="font-mono text-xs uppercase tracking-widest text-cyan-400">
-                  06 / Agenda &amp; Tugas Akhir
-                </span>
+                <p className="text-xs font-semibold text-blue-400">
+                  Agenda &amp; Tugas Akhir
+                </p>
                 <h2 className="mt-1 font-display text-2xl font-bold text-white">Jadwal Kegiatan Terdekat</h2>
               </div>
-              <Link to="/jadwal" className="text-xs font-semibold text-cyan-300 hover:text-cyan-200">
-                Semua Jadwal →
+              <Link to="/jadwal" className="text-xs font-semibold text-blue-300 transition-colors hover:text-blue-200">
+                Semua Jadwal
               </Link>
             </div>
 

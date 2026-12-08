@@ -42,22 +42,41 @@ export function ErrorState({
   onRetry?: () => void;
 }) {
   return (
-    <div className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-rose-500/30 bg-rose-950/20 px-6 py-10 text-center">
-      <AlertTriangle className="h-7 w-7 text-rose-400" />
-      <div className="space-y-1">
-        <p className="font-display text-base font-semibold text-rose-200">Gagal Memuat Data</p>
-        <p className="max-w-lg text-sm text-rose-300/80">{message}</p>
+    <div
+      role="alert"
+      className="rounded-2xl border border-rose-500/20 bg-slate-950/60 p-4 shadow-lg shadow-black/10 sm:p-5"
+    >
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
+        <div className="flex min-w-0 flex-1 items-start gap-3">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-rose-400/20 bg-rose-500/10 text-rose-300">
+            <AlertTriangle className="h-5 w-5" aria-hidden="true" />
+          </div>
+          <div className="min-w-0 space-y-1">
+            <p className="font-display text-sm font-semibold text-slate-100">Data belum dapat dimuat</p>
+            <p className="text-sm leading-relaxed text-slate-400">
+              Proses pemuatan data mengalami kendala. Coba lagi atau buka detail teknis untuk melihat penyebabnya.
+            </p>
+          </div>
+        </div>
+        {onRetry ? (
+          <button
+            type="button"
+            onClick={onRetry}
+            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg border border-cyan-400/25 bg-cyan-400/10 px-4 py-2.5 text-xs font-semibold text-cyan-200 transition hover:border-cyan-300/50 hover:bg-cyan-400/15 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300"
+          >
+            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+            Coba lagi
+          </button>
+        ) : null}
       </div>
-      {onRetry ? (
-        <button
-          type="button"
-          onClick={onRetry}
-          className="inline-flex items-center gap-2 rounded-lg border border-rose-400/30 bg-rose-500/10 px-4 py-2 text-xs font-medium text-rose-200 transition hover:bg-rose-500/20"
-        >
-          <RefreshCw className="h-3.5 w-3.5" />
-          Coba Lagi
-        </button>
-      ) : null}
+      <details className="mt-4 border-t border-slate-800 pt-3">
+        <summary className="w-fit cursor-pointer text-xs font-medium text-slate-400 transition hover:text-slate-200">
+          Lihat detail teknis
+        </summary>
+        <pre className="mt-3 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-xl border border-slate-800 bg-slate-900/70 p-3 font-mono text-xs leading-relaxed text-slate-300">
+          {message}
+        </pre>
+      </details>
     </div>
   );
 }

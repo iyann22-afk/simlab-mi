@@ -2,61 +2,136 @@
 
 @theme {
   --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
-  --font-display: "Space Grotesk", "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Plus Jakarta Sans", "Inter", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 
-  --color-navy-950: #050a14;
-  --color-navy-900: #0a1222;
-  --color-navy-800: #111c33;
-  --color-navy-700: #192846;
-  --color-charcoal-900: #0e131b;
-  --color-charcoal-800: #171e29;
-  --color-cyan-glow: #22d3ee;
-  --color-teal-accent: #14b8a6;
+  --color-obsidian-950: #080c12;
+  --color-obsidian-900: #0d131d;
+  --color-obsidian-800: #141c2a;
+  --color-sapphire-500: #3b82f6;
+  --color-sapphire-400: #60a5fa;
+  --color-amber-accent: #f59e0b;
+}
+
+:root {
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --glass-bg: rgba(16, 22, 34, 0.62);
+  --glass-bg-strong: rgba(13, 19, 29, 0.78);
+  --glass-border: rgba(255, 255, 255, 0.085);
+  --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.07);
 }
 
 @layer base {
   html {
     scroll-behavior: smooth;
-    background-color: #050a14;
+    background-color: #080c12;
     color: #f1f5f9;
     font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
 
   body {
     overflow-x: hidden;
+    background-color: #080c12;
   }
 
   h1, h2, h3, h4, .font-display {
     font-family: var(--font-display);
+    letter-spacing: -0.02em;
   }
 
   code, pre, .font-mono {
     font-family: var(--font-mono);
   }
+
+  button, a {
+    transition-timing-function: var(--ease-out);
+  }
 }
 
-.tech-grid {
-  background-image:
-    linear-gradient(to right, rgba(34, 211, 238, 0.06) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(34, 211, 238, 0.06) 1px, transparent 1px);
-  background-size: 48px 48px;
-}
-
-.tech-grid-fine {
-  background-image:
-    linear-gradient(to right, rgba(148, 163, 184, 0.06) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(148, 163, 184, 0.06) 1px, transparent 1px);
-  background-size: 24px 24px;
-}
-
+/* Architectural frosted glass surfaces (public & dashboard) */
 .surface-panel {
-  background: linear-gradient(160deg, rgba(17, 28, 51, 0.78), rgba(10, 18, 34, 0.92));
-  border: 1px solid rgba(148, 163, 184, 0.14);
-  backdrop-filter: blur(12px);
+  background: linear-gradient(
+    180deg,
+    rgba(24, 33, 49, 0.56) 0%,
+    rgba(13, 19, 29, 0.74) 100%
+  );
+  border: 1px solid var(--glass-border);
+  box-shadow:
+    var(--glass-highlight),
+    0 18px 42px -24px rgba(0, 0, 0, 0.72);
+  backdrop-filter: blur(18px) saturate(135%);
+  -webkit-backdrop-filter: blur(18px) saturate(135%);
 }
 
 .surface-admin {
-  background: #0b1324;
-  border: 1px solid rgba(148, 163, 184, 0.14);
+  background: linear-gradient(
+    180deg,
+    rgba(21, 29, 43, 0.58) 0%,
+    rgba(12, 17, 27, 0.76) 100%
+  );
+  border: 1px solid var(--glass-border);
+  box-shadow:
+    var(--glass-highlight),
+    0 12px 32px -20px rgba(0, 0, 0, 0.65);
+  backdrop-filter: blur(16px) saturate(130%);
+  -webkit-backdrop-filter: blur(16px) saturate(130%);
+}
+
+.glass-sidebar {
+  background: rgba(10, 15, 24, 0.76);
+  border-right: 1px solid rgba(255, 255, 255, 0.075);
+  backdrop-filter: blur(22px) saturate(140%);
+  -webkit-backdrop-filter: blur(22px) saturate(140%);
+}
+
+.glass-topbar {
+  background: rgba(9, 13, 20, 0.72);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.075);
+  backdrop-filter: blur(20px) saturate(140%);
+  -webkit-backdrop-filter: blur(20px) saturate(140%);
+}
+
+/* Subtle institutional ambient depth (never neon blobs, no decorative grids) */
+.ambient-canvas {
+  background-image:
+    radial-gradient(64% 48% at 18% 0%, rgba(37, 99, 235, 0.14) 0%, transparent 70%),
+    radial-gradient(52% 42% at 86% 12%, rgba(14, 116, 144, 0.09) 0%, transparent 72%);
+}
+
+.dashboard-canvas {
+  background-color: #080c12;
+  background-image:
+    radial-gradient(58% 42% at 15% 0%, rgba(37, 99, 235, 0.11) 0%, transparent 72%),
+    radial-gradient(45% 36% at 92% 8%, rgba(30, 58, 138, 0.1) 0%, transparent 70%);
+}
+
+/* Tactile micro-interactions (Emil Kowalski design engineering) */
+.interactive-card {
+  transition: transform 220ms var(--ease-out), border-color 220ms var(--ease-out), box-shadow 220ms var(--ease-out);
+}
+
+.interactive-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(255, 255, 255, 0.15);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    0 22px 46px -22px rgba(0, 0, 0, 0.78);
+}
+
+.interactive-press {
+  transition: transform 150ms var(--ease-out), background-color 180ms var(--ease-out), border-color 180ms var(--ease-out);
+}
+
+.interactive-press:active {
+  transform: scale(0.98);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .interactive-card:hover,
+  .interactive-press:active {
+    transform: none;
+  }
 }

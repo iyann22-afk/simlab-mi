@@ -4,6 +4,7 @@ import type {
   GalleryItem,
   Laboratory,
   LaboratoryRule,
+  PublicLecturer,
   PublicScheduleItem,
 } from '../types/database';
 
@@ -45,6 +46,13 @@ export async function fetchPublicLabSummary(): Promise<PublicLabSummary[]> {
   const { data, error } = await client.rpc('get_public_lab_summary');
   if (error) throw error;
   return (data ?? []) as PublicLabSummary[];
+}
+
+export async function fetchPublicLecturers(): Promise<PublicLecturer[]> {
+  const client = requirePublicSupabase();
+  const { data, error } = await client.rpc('get_public_lecturers');
+  if (error) throw error;
+  return (data ?? []) as PublicLecturer[];
 }
 
 export async function fetchPublicSchedules(

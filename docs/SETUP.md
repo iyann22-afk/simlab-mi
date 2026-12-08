@@ -10,21 +10,20 @@
    ```bash
    npm install
    ```
-2. Salin `.env.example` menjadi `.env.local` dan isi kredensial publik Supabase:
+2. Untuk staging lokal, isi `.env.development.local` dengan URL project dan publishable key Supabase:
    ```env
    VITE_SUPABASE_URL=https://xxxx.supabase.co
    VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_xxxx
    ```
-   > Jangan pernah menaruh `service_role` / secret key di `.env.local` atau kode frontend.
-3. Untuk database lokal/disposable baru saja, jalankan SQL migration di SQL Editor database tersebut secara berurutan, kemudian jalankan seed:
+   > Jangan membaca atau menimpa `.env.local`. File `.env.development.local` diabaikan Git. Jangan pernah menaruh `service_role` / secret key di file frontend.
+3. Migration berikut hanya untuk database baru/disposable dan harus ditinjau sebelum dijalankan:
    - `supabase/migrations/202612020001_initial_schema.sql`
    - `supabase/migrations/202612020002_rls_and_security.sql`
    - `supabase/migrations/202612020003_rename_building_sakura.sql`
    - `supabase/migrations/202612020004_official_sops.sql`
    - `supabase/migrations/202612020005_academic_directory.sql`
    - `supabase/migrations/202612020006_silabmi_directory_schedules_loans.sql`
-   - `supabase/seed.sql`
-   > Jangan jalankan daftar ini langsung di Production. Riwayat migration remote belum cocok dengan file lokal; gunakan `docs/PRODUCTION_MIGRATION_RECONCILIATION.md` dan lakukan rekonsiliasi sebelum perubahan Production apa pun.
+   > Pastikan project ref sudah benar. Migration `202612020004` dan `202612020006` memuat insert data statis; `202612020006` juga mengubah stok pinjaman yang sudah ada. Tinjau dan sanitasi data tersebut sebelum menerapkan pada staging. `supabase/seed.sql` tidak dijalankan otomatis; jangan jalankan seluruh seed tanpa verifikasi sumber. Jangan jalankan daftar ini di Production. Riwayat migration remote Production belum direkonsiliasi; lihat `docs/PRODUCTION_MIGRATION_RECONCILIATION.md`.
 4. Deploy Edge Function untuk unduhan PDF SOP resmi secara publik (`verify_jwt = false` sudah disetel di `supabase/config.toml` karena pengunjung publik menggunakan publishable key tanpa user JWT):
    ```bash
    supabase functions deploy download-published-sop --no-verify-jwt

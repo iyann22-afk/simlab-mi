@@ -11,6 +11,7 @@ import { ProfilPage } from './pages/public/ProfilPage';
 import { FasilitasPage } from './pages/public/FasilitasPage';
 import { OrganisasiPage } from './pages/public/OrganisasiPage';
 import { JadwalPage } from './pages/public/JadwalPage';
+import { DosenPage } from './pages/public/DosenPage';
 import { PengumumanPage } from './pages/public/PengumumanPage';
 import { LayananPage } from './pages/public/LayananPage';
 import { LoginPage } from './pages/auth/LoginPage';
@@ -106,6 +107,7 @@ export function App() {
                 <Route path="/profil" element={<ProfilPage />} />
                 <Route path="/fasilitas" element={<FasilitasPage />} />
                 <Route path="/organisasi" element={<OrganisasiPage />} />
+                <Route path="/dosen" element={<DosenPage />} />
                 <Route path="/jadwal" element={<JadwalPage />} />
                 <Route path="/pengumuman" element={<PengumumanPage />} />
                 <Route path="/sop" element={<Navigate to="/layanan" replace />} />

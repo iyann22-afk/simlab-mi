@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { motion } from 'motion/react';
 import {
   Activity,
   BarChart3,
@@ -106,25 +107,32 @@ export function DashboardLayout() {
   };
 
   return (
-    <div className="flex min-h-screen bg-[#060c18] text-slate-100">
-      {/* Sidebar */}
+    <div className="dashboard-canvas flex min-h-screen text-slate-100">
+      {sidebarOpen ? (
+        <div
+          className="fixed inset-0 z-40 bg-black/65 backdrop-blur-sm lg:hidden"
+          onClick={() => setSidebarOpen(false)}
+        />
+      ) : null}
+
+      {/* Frosted Glass Sidebar */}
       <aside
-        className={`fixed inset-y-0 left-0 z-50 flex w-68 flex-col border-r border-slate-800/90 bg-[#080f1e] transition-transform lg:static lg:translate-x-0 ${
+        className={`glass-sidebar fixed inset-y-0 left-0 z-50 flex w-68 flex-col transition-transform duration-200 lg:static lg:translate-x-0 ${
           sidebarOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
-        <div className="flex items-center justify-between border-b border-slate-800/80 px-5 py-4">
+        <div className="flex items-center justify-between border-b border-white/[0.07] px-5 py-4">
           <Link to="/" className="flex items-center gap-2.5">
             <AppLogo size="sm" />
             <div>
               <p className="font-display text-sm font-bold text-white">SILABSMI</p>
-              <p className="font-mono text-[10px] text-slate-400">SW1 &amp; SW2 · Sakura</p>
+              <p className="text-[11px] text-slate-400">SW1 &amp; SW2 · Gedung Sakura</p>
             </div>
           </Link>
           <button
             type="button"
             onClick={() => setSidebarOpen(false)}
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 lg:hidden"
+            className="rounded-lg p-1.5 text-slate-400 hover:bg-white/[0.06] lg:hidden"
             aria-label="Tutup menu"
           >
             <X className="h-4 w-4" />
@@ -138,7 +146,7 @@ export function DashboardLayout() {
             return (
               <div key={item.to}>
                 {showGroupHeader ? (
-                  <p className="px-3 pt-4 pb-1.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                  <p className="px-3 pt-4 pb-1.5 text-[11px] font-semibold text-slate-500">
                     {item.group}
                   </p>
                 ) : null}
@@ -147,10 +155,10 @@ export function DashboardLayout() {
                   end={item.end}
                   onClick={() => setSidebarOpen(false)}
                   className={({ isActive }) =>
-                    `flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium transition ${
+                    `flex items-center gap-2.5 rounded-xl border px-3 py-2 text-xs font-medium transition-colors ${
                       isActive
-                        ? 'bg-cyan-400/15 text-cyan-300 border border-cyan-400/25'
-                        : 'text-slate-300 hover:bg-slate-800/60 hover:text-white border border-transparent'
+                        ? 'border-white/12 bg-white/[0.09] text-white shadow-sm'
+                        : 'border-transparent text-slate-400 hover:bg-white/[0.045] hover:text-slate-100'
                     }`
                   }
                 >
@@ -162,15 +170,15 @@ export function DashboardLayout() {
           })}
         </nav>
 
-        <div className="border-t border-slate-800/80 p-4 text-xs">
-          <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-3">
+        <div className="border-t border-white/[0.07] p-4 text-xs">
+          <div className="rounded-xl border border-white/[0.08] bg-white/[0.04] p-3">
             <p className="truncate font-semibold text-white">{profile?.full_name}</p>
-            <p className="truncate text-[11px] text-cyan-300">{role ? ROLE_LABELS[role] : '—'}</p>
+            <p className="truncate text-[11px] text-blue-300">{role ? ROLE_LABELS[role] : '—'}</p>
           </div>
           <button
             type="button"
             onClick={handleLogout}
-            className="mt-2.5 flex w-full items-center justify-center gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 py-2 text-xs font-semibold text-rose-200 hover:bg-rose-500/20"
+            className="interactive-press mt-2.5 flex w-full items-center justify-center gap-2 rounded-xl border border-rose-500/25 bg-rose-500/10 py-2 text-xs font-semibold text-rose-200 hover:bg-rose-500/20"
           >
             <LogOut className="h-3.5 w-3.5" />
             Keluar
@@ -181,46 +189,54 @@ export function DashboardLayout() {
       {/* Main Content */}
       <div className="flex min-w-0 flex-1 flex-col">
         <SupabaseConnectionBanner />
-        <header className="sticky top-0 z-30 flex flex-wrap items-center justify-between gap-3 border-b border-slate-800/80 bg-[#060c18]/90 px-4 py-3 backdrop-blur-md sm:px-6">
+        <header className="glass-topbar sticky top-0 z-30 flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <div className="flex items-center gap-3">
             <button
               type="button"
               onClick={() => setSidebarOpen(true)}
-              className="rounded-lg border border-slate-700 p-2 text-slate-300 lg:hidden"
+              className="interactive-press rounded-lg border border-white/10 bg-white/[0.04] p-2 text-slate-300 lg:hidden"
               aria-label="Buka menu"
             >
               <Menu className="h-4 w-4" />
             </button>
             <span className="text-xs text-slate-400">
-              Filter Ruangan Aktif:
+              Ruangan aktif:
             </span>
-            <div className="inline-flex rounded-xl border border-slate-800 bg-slate-900 p-1 text-xs">
+            <div className="relative inline-flex rounded-xl border border-white/[0.09] bg-white/[0.04] p-1 text-xs">
               {([
                 { code: 'ALL', label: 'Semua' },
                 { code: 'SW1', label: 'Software 1' },
                 { code: 'SW2', label: 'Software 2' },
-              ] as const).map((tab) => (
-                <button
-                  key={tab.code}
-                  type="button"
-                  onClick={() => setSelectedLab(tab.code)}
-                  className={`rounded-lg px-2.5 py-1 font-medium transition ${
-                    selectedLab === tab.code
-                      ? 'bg-cyan-400 text-slate-950'
-                      : 'text-slate-300 hover:text-white'
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              ))}
+              ] as const).map((tab) => {
+                const active = selectedLab === tab.code;
+                return (
+                  <button
+                    key={tab.code}
+                    type="button"
+                    onClick={() => setSelectedLab(tab.code)}
+                    className={`relative rounded-lg px-3 py-1 font-medium transition-colors ${
+                      active ? 'text-white' : 'text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    {active ? (
+                      <motion.span
+                        layoutId="lab-filter-pill"
+                        transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                        className="absolute inset-0 rounded-lg bg-blue-600 shadow-sm"
+                      />
+                    ) : null}
+                    <span className="relative z-10">{tab.label}</span>
+                  </button>
+                );
+              })}
             </div>
           </div>
 
           <Link
             to="/"
-            className="text-xs font-medium text-cyan-300 hover:text-cyan-200"
+            className="text-xs font-medium text-slate-300 transition-colors hover:text-white"
           >
-            Lihat Portal Publik →
+            Portal Publik
           </Link>
         </header>
 

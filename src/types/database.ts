@@ -310,6 +310,15 @@ export type PublicScheduleItem = Pick<
   | 'laboratory'
 >;
 
+export interface PublicLecturer {
+  id: string;
+  full_name: string;
+  position_title: string | null;
+  academic_title: string | null;
+  education: string | null;
+  scientific_field: string | null;
+}
+
 export interface MaintenanceRecord {
   id: string;
   laboratory_id: string;

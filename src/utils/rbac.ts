@@ -80,7 +80,6 @@ const PERMISSION_MAP: Record<Permission, AppRole[]> = {
     'kaprodi',
     'kajur',
     'dosen',
-    'mahasiswa',
   ],
   'schedules.write': ['super_admin', 'admin_lab'],
   'maintenance.write': ['super_admin', 'teknisi'],

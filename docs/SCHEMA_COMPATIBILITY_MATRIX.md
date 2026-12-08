@@ -1,27 +1,37 @@
 # Matriks Kompatibilitas Schema SILABSMI
 
-**Status Production: BLOCKED untuk perubahan/import, meski pemeriksaan metadata read-only berhasil.** Matriks ini membandingkan source frontend, migration lokal, dan metadata/ACL yang diperiksa langsung di Supabase Production. SQL body tujuh migration remote tidak tersedia, sehingga pemetaan migration belum terbukti. Tidak ada SQL write, import, atau perubahan Production.
+**Status Production: BLOCKED untuk perubahan schema/data dan import.** Pemeriksaan read-only terbaru dapat membaca body SQL dari `supabase_migrations.schema_migrations.statements`. Beberapa perbedaan konkret sudah dicocokkan; pemetaan penuh seluruh statement/ACL dan rehearsal masih belum selesai. Tidak ada SQL write, import, atau perubahan Production.
 
 ## Migration history
 
 | Sumber | Versi | Nama | Isi SQL dibandingkan? | Status |
 |---|---|---|---|---|
-| Remote, daftar read-only Supabase | `20261202082334` | `simlab_lockdown_default_api_privileges` | Tidak tersedia | BLOCKED |
-| Remote | `20261202082533` | `simlab_initial_schema` | Tidak tersedia | BLOCKED |
-| Remote | `20261202082756` | `simlab_rls_security` | Tidak tersedia | BLOCKED |
-| Remote | `20261202082854` | `simlab_explicit_api_access` | Tidak tersedia | BLOCKED |
-| Remote | `20261202082925` | `simlab_seed_master_data` | Tidak tersedia | BLOCKED |
-| Remote | `20261202083059` | `simlab_restrict_internal_function_execution` | Tidak tersedia | BLOCKED |
-| Remote | `20261202083332` | `simlab_clear_unverified_operating_hours` | Tidak tersedia | BLOCKED |
-| Lokal | `202612020001` | `initial_schema` | Ada di repository | Tersedia untuk review source |
-| Lokal | `202612020002` | `rls_and_security` | Ada di repository | Tersedia untuk review source |
-| Lokal | `202612020003` | `rename_building_sakura` | Ada di repository | Tersedia untuk review source |
+| Remote, daftar read-only Supabase | `20261202082334` | `simlab_lockdown_default_api_privileges` | Body tersedia; pencocokan ke aturan default privilege lokal belum tuntas | BLOCKED |
+| Remote | `20261202082533` | `simlab_initial_schema` | Dibandingkan dengan lokal 0001; default building berbeda (`Seroja` remote, `Sakura` lokal) | FAIL (difference confirmed) |
+| Remote | `20261202082756` | `simlab_rls_security` | Body tersedia; tidak byte-identik dengan lokal 0002, perlu rekonsiliasi detail | BLOCKED |
+| Remote | `20261202082854` | `simlab_explicit_api_access` | Body tersedia; counterpart lokal persis belum dibuktikan | BLOCKED |
+| Remote | `20261202082925` | `simlab_seed_master_data` | Body tersedia; seed remote berbeda dari seed lokal yang sekarang | FAIL (difference confirmed) |
+| Remote | `20261202083059` | `simlab_restrict_internal_function_execution` | Body tersedia; aturan mirip ada di lokal 0002, pencocokan detail belum tuntas | BLOCKED |
+| Remote | `20261202083332` | `simlab_clear_unverified_operating_hours` | Body tersedia; mengosongkan jam operasi SW1/SW2 | PASS (statement teridentifikasi) |
+| Lokal | `202612020001` | `initial_schema` | Ada di repository; default building `Sakura` berbeda dari SQL remote | FAIL (difference confirmed) |
+| Lokal | `202612020002` | `rls_and_security` | Ada di repository; dibandingkan sebagian dengan remote RLS | BLOCKED |
+| Lokal | `202612020003` | `rename_building_sakura` | Tidak ada versi remote yang setara; belum diterapkan di Production | BLOCKED |
 | Lokal | `202612020004` | `official_sops` | Ada di repository | Tersedia untuk review source |
 | Lokal | `202612020005` | `academic_directory` | Ada di repository | Tersedia untuk review source |
 | Lokal | `202612020006` | `silabmi_directory_schedules_loans` | Ada di repository | Tersedia untuk review source |
 | Lokal (proposal baru) | `202612030001` | `technician_export_audit` | Ada di repository | Belum direkonsiliasi atau diterapkan; bergantung pada schema migration sebelumnya |
 
-**Tujuh versi remote terkonfirmasi melalui metadata read-only. Tidak ada pasangan remote/lokal yang dinyatakan cocok**, karena SQL body remote tidak tersedia. Kemiripan nama bukan bukti SQL identik. `supabase/seed.sql` bukan migration-version entry dan tidak boleh dipakai untuk menyimpulkan remote history.
+**Tujuh versi remote terkonfirmasi dan body SQL-nya dapat dibaca secara read-only.** Kemiripan nama bukan bukti SQL identik: remote `initial_schema` masih menetapkan default `Gedung Seroja`, sedangkan lokal 0001 menetapkan `Gedung Sakura`; seed remote juga memasukkan jam operasi yang belum diverifikasi dan versi remote berikutnya mengosongkannya. `supabase/seed.sql` bukan migration-version entry dan tidak boleh dipakai untuk menyimpulkan remote history.
+
+### Snapshot skema jadwal Production (read-only, 3 Desember 2026)
+
+- `public.schedules` ada dan berisi **0 baris**.
+- Kolom jadwal memiliki bentuk dasar lama yang sama dengan skema awal: `schedule_date date NOT NULL`, `start_time`, `end_time`, `status`, dan field identitas teks. Tidak ada `day_of_week` atau `workflow_status`.
+- Enum `schedule_activity_type` berisi enam nilai yang dipakai source awal; `schedule_status` berisi `terjadwal`, `berlangsung`, `selesai`, `dibatalkan`.
+- Constraint hanya PK, FK laboratorium/pembuat, dan `end_time > start_time`; index jadwal hanya PK dan `(laboratory_id, schedule_date)`.
+- Trigger bentrok jadwal lama masih terpasang, bersama trigger `updated_at`.
+- RLS aktif. `anon` memiliki SELECT; policy `schedules_public_read` mengizinkan semua baris yang statusnya bukan `dibatalkan`. `authenticated` memiliki DML grants, sementara policy admin-write membatasi perubahan ke Super Admin/Admin Lab.
+- Dari routines yang diperiksa, `check_lab_schedule_conflicts`, `import_lab_schedules_batch`, dan `transition_lab_schedule_workflow` tidak ada. Ini bukan masalah schema cache semata karena kolom dan RPC juga tidak ada dalam katalog.
 
 ## Objek tabel yang dipakai aplikasi
 
@@ -42,7 +52,7 @@
 | `loans` | Transaksi/persetujuan/return | 0 baris tercatat | 0001; relasi 0005; reservasi/form 0006 | Pemohon sendiri atau staff read; write melalui RPC | BLOCKED | Reconcile `stock_reserved`, fungsi, FK identitas dan bucket sebelum backfill. |
 | `loan_items` | Item/qty tiap transaksi | Tidak diverifikasi | 0001 | Pemohon via parent loan atau staff read; tulis melalui RPC | BLOCKED | Cocokkan FK dan quantity; tidak ada uji transaksi. |
 | `room_bookings` | Pengajuan, review, collision slots | 1 baris tercatat | 0001; FK akademik 0005; detail 0006 | Pemohon/staff read; insert pending oleh pemohon; review terbatas | BLOCKED | Verifikasi detail kolom, overlap trigger dan role. |
-| `schedules` | Jadwal harian/mingguan SW1/SW2 | 0 baris tercatat pada baseline sebelumnya | 0001; kolom/workflow/RPC 0006 | Read-only check: RLS aktif; anon/authenticated SELECT grant; authenticated DML grant; `schedules_admin_write` role Super Admin/Admin Lab. Policy anon SELECT membolehkan baris selain `dibatalkan`; tidak ada kolom workflow di Production. | BLOCKED — policy publik tidak memisahkan draft/published | Schema saat ini memiliki `schedule_date NOT NULL`, tetapi tidak `day_of_week`/`workflow_status`. Jangan impor sampai schema, policy, RPC, dan cache direkonsiliasi. |
+| `schedules` | Jadwal harian/mingguan SW1/SW2 | **0 baris** pada pemeriksaan 2026-12-03 | 0001; kolom/workflow/RPC 0006 | Rancangan source lokal: authenticated SELECT hanya staff; perubahan hanya Super Admin/Admin Lab; SELECT anon/public dicabut. Jadwal publik/dashboard mahasiswa lewat RPC whitelist untuk workflow `diterbitkan`; default jadwal baru `draft`. Production masih memiliki anon SELECT untuk semua status selain `dibatalkan`. | BLOCKED — Production belum memiliki workflow/policy source lokal dan data belum ada | Schema aktual masih `schedule_date NOT NULL`, tanpa `day_of_week`/`workflow_status`. Jangan mengimpor atau menampilkan draft tanpa migration/policy yang direhearse. |
 | `maintenance_records` | Pemeliharaan per lab/item/komputer | 0 baris tercatat | 0001 | Staff read; Super Admin/Teknisi write | BLOCKED | Verifikasi policy dan FK. |
 | `helpdesk_tickets` | Laporan/penanganan kerusakan | Tidak diverifikasi | 0001 | Reporter/staff read; user tertentu submit; Super Admin/Teknisi update | BLOCKED | Verifikasi ownership dan update grants. |
 | `sop_categories` | Kategori SOP | 10 baris tercatat | 0001; kategori seed/migration 0004/0006 | Public read; admin write | BLOCKED verifikasi isi | Cocokkan kategori legacy dan namespace baru tanpa update massal. |
@@ -67,19 +77,19 @@
 | `profiles!lecturers_user_id_fkey` | FK `lecturers.user_id -> profiles.id` (0005) | Table lecturers dilaporkan missing; FK actual tidak diketahui. |
 | `profiles!technicians_user_id_fkey` | FK `technicians.user_id -> profiles.id` (0006) | Table technicians dilaporkan missing; FK actual tidak diketahui. |
 | `schedules.day_of_week` / `schedule_date` | 0001 `schedule_date NOT NULL`; 0006 membuat nullable dan menambah `day_of_week` 1–7 | Runtime terdahulu menyatakan `day_of_week` tidak ada. |
-| `schedules.workflow_status` | Text dengan check workflow di 0006; default `diterbitkan` untuk existing records | Tidak terverifikasi; jangan mengasumsikan filter publik/role. |
+| `schedules.workflow_status` | Text dengan check workflow di 0006; default lokal `draft` dan publikasi eksplisit | Tidak ada di Production. Migration mengubah default untuk mencegah jadwal baru terbit tanpa persetujuan. |
 | `loans.stock_reserved`, `form_document_path`, `borrower_phone`, `course_name`, `use_lab_room` | Ditambahkan oleh 0006 | Tidak terverifikasi; operasi backfill stok berisiko. |
 | `room_bookings.group_leader`, `group_members`, `supervisor_name`, `examiner_names` | Ditambahkan oleh 0006 | Tidak terverifikasi. |
 | Inventory importer | `inventory_items.category_id`, `laboratory_id`; `inventory_categories.name`, `is_borrowable`; RPC kontrak JSON di 0002 | Nama/kolom dan ACL Production tidak diketahui. |
-| Jadwal publik | join `laboratories(id, code, name)`, filter `workflow_status`, `status`; fallback kompatibel | Fix source mempertahankan filter published bila kolom tersedia. |
+| Jadwal publik | join `laboratories(id, code, name)`, filter `workflow_status`, `status` | Source fail-closed: bila kolom workflow tidak ada, error ditampilkan; tidak ada fallback tanpa filter publikasi. |
 | SOP publik | join category/laboratory; hanya status `diterbitkan`; Edge Function mengecek `pdf_path` | RLS, bucket dan deployment Edge Function remote tidak diperiksa. |
 
 ## Enum, index, constraint, trigger
 
 | Kelas | Objek yang diharapkan lokal | Migration | Status Production |
 |---|---|---|---|
-| Enum inti | `app_role`, `inventory_condition`, `computer_status`, `loan_status`, `booking_status`, `schedule_activity_type`, `schedule_status`, `sop_status`, `sop_action`, `helpdesk_status`, `maintenance_status`, `announcement_status`, `material_type` | 0001 | BLOCKED — catalog enum remote tidak tersedia. |
-| Unique/index inventaris | exact dan case-insensitive `kode_inventaris`; lab/kondisi; kategori | 0001 | BLOCKED — daftar index remote tidak tersedia. |
+| Enum inti | `app_role`, `inventory_condition`, `computer_status`, `loan_status`, `booking_status`, `schedule_activity_type`, `schedule_status`, `sop_status`, `sop_action`, `helpdesk_status`, `maintenance_status`, `announcement_status`, `material_type` | 0001 | BLOCKED — hanya enum jadwal diverifikasi; katalog enum seluruh aplikasi belum lengkap. |
+| Unique/index inventaris | exact dan case-insensitive `kode_inventaris`; lab/kondisi; kategori | 0001 | BLOCKED — index jadwal diverifikasi; katalog index seluruh aplikasi belum lengkap. |
 | Unique/index komputer | unique `(laboratory_id, kode_komputer)`; index lab/status | 0001 | BLOCKED |
 | Jadwal | `idx_schedules_lab_date`; source slot unique; lab/day/workflow | 0001/0006 | BLOCKED |
 | Directory | NIM; NIDN/NIP/email; lecturer code; status/year/class indexes | 0005/0006 | BLOCKED |
@@ -92,6 +102,8 @@
 | Objek | Pemanggil frontend | Signature/izin source yang diharapkan | Production |
 |---|---|---|---|
 | `get_public_lab_summary` | Home/fasilitas | `SECURITY DEFINER` agregat, execute `anon, authenticated` | BLOCKED |
+| `get_public_lecturers` | Halaman publik `/dosen` | `SECURITY DEFINER`; nama, jabatan, pendidikan, bidang ilmu untuk dosen tetap aktif saja; tidak mengembalikan NIP/NIDN/email | BLOCKED — belum ditemukan di Production; source lokal ditambahkan |
+| `get_public_schedules` | Beranda, halaman publik `/jadwal`, dan ringkasan dashboard mahasiswa | `SECURITY DEFINER`; jadwal terbit saja; whitelist field tanpa nama mahasiswa, penguji, catatan, atau metadata internal; filter lab opsional | BLOCKED — belum ditemukan di Production; source lokal ditambahkan |
 | `get_room_busy_slots` | Booking/jadwal | `p_laboratory_id`, `p_date_from`; execute authenticated; hanya slot publik/approved | BLOCKED |
 | `get_existing_inventory_codes` | Import inventaris | no args; Super Admin/Admin Lab di dalam function | BLOCKED |
 | `import_inventory_batch` | Import inventaris | tujuh parameter; Super Admin/Admin Lab; transaksi dan audit | BLOCKED |
